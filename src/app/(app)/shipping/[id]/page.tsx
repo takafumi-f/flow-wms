@@ -102,6 +102,11 @@ export default async function ShippingDetailPage({
               <Button size="sm">ピッキングを開始</Button>
             </Link>
           )}
+          {order.status === 'packed' && (
+            <Link href={`/shipping/${id}/inspect`}>
+              <Button size="sm">検品・出荷確定へ</Button>
+            </Link>
+          )}
         </div>
       </div>
 

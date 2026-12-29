@@ -139,6 +139,12 @@ export default function PickingPage({ params }: { params: Promise<{ id: string }
         </Table>
       </Card>
 
+      {order.status === 'packed' && (
+        <Link href={`/shipping/${id}/inspect`} className="inline-block">
+          <Button>検品・出荷確定へ</Button>
+        </Link>
+      )}
+
       {/* ピッキング入力フォーム */}
       {pickingLine && (
         <Card>

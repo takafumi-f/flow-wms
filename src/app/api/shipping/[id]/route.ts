@@ -45,21 +45,16 @@ export async function PUT(
   const body = await req.json().catch(() => null);
   if (!body) return apiError('Invalid body', 400);
 
-  const allowedStatuses = ['pending', 'picking', 'packed', 'shipped', 'cancelled'];
+  // 出荷済みへの変更は、ピッキングと検品を確認する POST /api/shipping/[id]/ship で行う
+  const allowedStatuses = ['pending', 'picking', 'packed', 'cancelled'];
   if (body.status && !allowedStatuses.includes(body.status)) {
     return apiError('Invalid status', 400);
   }
 
-  const sets: Record<string, unknown> = {};
-  if (body.status) sets.status = body.status;
-  if (body.trackingNumber) sets.tracking_number = body.trackingNumber;
-  if (body.status === 'shipped') sets.shipped_at = new Date();
-
   const [updated] = await sql`
     UPDATE shipping_orders
     SET status = COALESCE(${body.status ?? null}, status),
-        tracking_number = COALESCE(${body.trackingNumber ?? null}, tracking_number),
-        shipped_at = CASE WHEN ${body.status ?? ''} = 'shipped' THEN NOW() ELSE shipped_at END
+        tracking_number = COALESCE(${body.trackingNumber ?? null}, tracking_number)
     WHERE id = ${id}
       AND warehouse_id = ${user.warehouseId!}
     RETURNING *

@@ -57,6 +57,15 @@ export const PickingSchema = z.object({
   lotNumber: z.string().max(100).nullable().optional(),
 });
 
+export const ShipSchema = z.object({
+  shippingCarrier: z.enum(['yamato', 'sagawa', 'japanpost']).nullable().optional(),
+  trackingNumber: z.string().max(100).nullable().optional(),
+  lines: z.array(z.object({
+    lineId: z.string().uuid(),
+    inspectedQty: z.number().int().nonnegative(),
+  })).min(1),
+});
+
 // ============================================================
 // 在庫移動
 // ============================================================
