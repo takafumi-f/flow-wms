@@ -9,9 +9,18 @@ import type { Metadata } from 'next';
 
 export const metadata: Metadata = { title: '入荷詳細' };
 
+interface ReceivingOrderRow {
+  order_number: string;
+  status: string;
+  supplier_name: string | null;
+  expected_date: Date | null;
+  received_at: Date | null;
+  note: string | null;
+}
+
 async function getOrder(id: string, warehouseId: string) {
   const { default: sql } = await import('@/lib/db');
-  const [order] = await sql`
+  const [order] = await sql<ReceivingOrderRow[]>`
     SELECT ro.*, p.name AS supplier_name
     FROM receiving_orders ro
     LEFT JOIN partners p ON p.id = ro.supplier_id
@@ -51,12 +60,12 @@ export default async function ReceivingDetailPage({
             ← 入荷一覧へ
           </Link>
           <h1 className="mt-1 text-xl font-semibold text-gray-900">
-            {order.order_number as string}
+            {order.order_number}
           </h1>
         </div>
         <div className="flex items-center gap-3">
-          <ReceivingStatusBadge status={order.status as string} />
-          {['pending', 'in_progress'].includes(order.status as string) && (
+          <ReceivingStatusBadge status={order.status} />
+          {['pending', 'in_progress'].includes(order.status) && (
             <Link href={`/receiving/${id}/inspect`}>
               <Button size="sm">検品を開始</Button>
             </Link>
@@ -70,13 +79,13 @@ export default async function ReceivingDetailPage({
           <dl className="grid grid-cols-2 gap-4 text-sm">
             <div>
               <dt className="text-gray-500">仕入先</dt>
-              <dd className="font-medium">{(order.supplier_name as string) ?? '-'}</dd>
+              <dd className="font-medium">{order.supplier_name ?? '-'}</dd>
             </div>
             <div>
               <dt className="text-gray-500">入荷予定日</dt>
               <dd className="font-medium">
                 {order.expected_date
-                  ? new Date(order.expected_date as string).toLocaleDateString('ja-JP')
+                  ? order.expected_date.toLocaleDateString('ja-JP')
                   : '-'}
               </dd>
             </div>
@@ -84,13 +93,13 @@ export default async function ReceivingDetailPage({
               <dt className="text-gray-500">入荷完了日</dt>
               <dd className="font-medium">
                 {order.received_at
-                  ? new Date(order.received_at as string).toLocaleString('ja-JP')
+                  ? order.received_at.toLocaleString('ja-JP')
                   : '-'}
               </dd>
             </div>
             <div>
               <dt className="text-gray-500">備考</dt>
-              <dd>{(order.note as string) ?? '-'}</dd>
+              <dd>{order.note ?? '-'}</dd>
             </div>
           </dl>
         </CardContent>

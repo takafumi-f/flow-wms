@@ -110,16 +110,16 @@ export function KpiDashboard() {
                 ) : (
                   <table className="min-w-full divide-y divide-gray-100">
                     <tbody className="divide-y divide-gray-50">
-                      {data.recentShippingOrders.map((order: Record<string, unknown>) => (
-                        <tr key={order.id as string} className="hover:bg-gray-50">
+                      {data.recentShippingOrders.map((order) => (
+                        <tr key={order.id} className="hover:bg-gray-50">
                           <td className="px-6 py-3 text-sm font-medium text-blue-600">
-                            {order.order_number as string}
+                            {order.order_number}
                           </td>
                           <td className="px-3 py-3 text-sm text-gray-600 truncate max-w-32">
-                            {(order.customer_name as string) ?? '-'}
+                            {order.customer_name ?? '-'}
                           </td>
                           <td className="px-3 py-3">
-                            <ShippingStatusBadge status={order.status as string} />
+                            <ShippingStatusBadge status={order.status} />
                           </td>
                         </tr>
                       ))}

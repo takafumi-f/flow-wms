@@ -259,6 +259,17 @@ export interface InventorySummary {
 }
 
 // KPI
+// /api/kpi が返す直近の出荷指示（DBの列名のまま返る）
+export interface RecentShippingOrder {
+  id: string;
+  order_number: string;
+  status: ShippingStatus;
+  priority: number;
+  required_date: string | null;
+  customer_name: string | null;
+  created_at: string;
+}
+
 export interface KpiData {
   todayReceiving: number;
   todayShipping: number;
@@ -267,7 +278,7 @@ export interface KpiData {
   lowStockItems: number;
   totalSkus: number;
   shippingLast7Days: DailyCount[];
-  recentShippingOrders: ShippingOrder[];
+  recentShippingOrders: RecentShippingOrder[];
   lowStockAlerts: InventorySummary[];
 }
 
