@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, use } from 'react';
-import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -29,7 +29,6 @@ interface Order {
 
 export default function PickingPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
-  const router = useRouter();
   const [order, setOrder] = useState<Order | null>(null);
   const [pickingLine, setPickingLine] = useState<Line | null>(null);
   const [locationId, setLocationId] = useState('');
@@ -81,9 +80,9 @@ export default function PickingPage({ params }: { params: Promise<{ id: string }
   return (
     <div className="max-w-2xl space-y-4">
       <div className="flex items-center gap-3">
-        <button onClick={() => router.back()} className="text-sm text-blue-600 hover:underline">
-          ← 出荷一覧へ
-        </button>
+        <Link href={`/shipping/${id}`} className="text-sm text-blue-600 hover:underline">
+          ← 出荷詳細へ
+        </Link>
         <h1 className="text-xl font-semibold text-gray-900">
           ピッキング: {order.order_number}
         </h1>
