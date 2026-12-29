@@ -906,6 +906,75 @@ Authorization: Bearer <JWT_TOKEN>
 
 ---
 
+### API-047: ピッキング候補の在庫一覧取得
+
+- **メソッド:** GET
+- **パス:** `/api/shipping/[id]/picking?lineId={明細ID}`
+- **説明:** 出荷明細の品目について、ピッキングできる在庫を返す。PCのピッキング画面（SC-032）で使用する。
+- **認証:** 必要（operator 以上）
+- **並び順:** 期限切れでないものを先にし、期限の近い順、入荷の古い順、棚コード順。残数が0の在庫は返さない。
+- **レスポンス（成功 200）:**
+
+```json
+[
+  {
+    "inventoryId": "5a0c9f0e-1c7b-4c0e-9a53-0d5f4f1f2a10",
+    "locationCode": "A-01-01-1",
+    "lotNumber": "L001",
+    "serialNumber": null,
+    "expiryDate": "2027-01-31",
+    "receivedDate": "2026-06-01",
+    "availableQty": 10,
+    "isExpired": false
+  }
+]
+```
+
+- **レスポンス（エラー）:** 400（明細IDの形式誤り）、404（出荷明細がない）
+
+---
+
+### API-048: ピッキング実績登録
+
+- **メソッド:** POST
+- **パス:** `/api/shipping/[id]/picking`
+- **説明:** 選択した在庫からピッキングした数量を登録する。在庫を減算し、在庫トランザクションを記録する。全明細が完了すると、出荷指示を `packed` に変更する。
+- **認証:** 必要（operator 以上）
+- **リクエスト Body:**
+
+```json
+{
+  "lineId": "c2b1a7de-6a0f-4f0b-8f5e-7d1f9f6f3b21",
+  "inventoryId": "5a0c9f0e-1c7b-4c0e-9a53-0d5f4f1f2a10",
+  "pickedQty": 10
+}
+```
+
+| フィールド | 説明 |
+|-----------|------|
+| `lineId` | 出荷明細ID |
+| `inventoryId` | 取り出す在庫のID（API-047 で取得）。棚とロットはこの在庫から決まる |
+| `pickedQty` | 今回ピッキングした数量 |
+
+- **レスポンス（成功 200）:** `pickedQty` は明細の累計ピッキング数
+
+```json
+{ "success": true, "pickedQty": 10 }
+```
+
+- **レスポンス（エラー）:**
+
+| ステータス | 条件 |
+|-----------|------|
+| 400 | 入力内容の形式誤り |
+| 404 | 出荷明細がない、または在庫が明細の品目・倉庫と一致しない |
+| 409 | 出荷済み・キャンセル済み、または在庫が同時に更新された |
+| 422 | 必要数の超過、在庫不足、期限切れの在庫 |
+
+- **備考:** 複数の在庫から取った場合、出荷明細の棚とロットには最後の分が残る。すべての内訳は在庫トランザクションで確認する。
+
+---
+
 ## 在庫管理 API
 
 ### API-018: 在庫一覧取得
@@ -2095,5 +2164,7 @@ Authorization: Bearer <JWT_TOKEN>
 | API-044 | GET | `/api/reports/kpi/daily` | 当日 KPI 取得 | viewer 以上 |
 | API-045 | GET | `/api/reports/kpi/trends` | KPI 推移グラフ用データ取得 | viewer 以上 |
 | API-046 | GET | `/api/reports/operations` | 作業実績レポート取得 | manager 以上 |
+| API-047 | GET | `/api/shipping/[id]/picking` | ピッキング候補の在庫一覧取得 | operator 以上 |
+| API-048 | POST | `/api/shipping/[id]/picking` | ピッキング実績登録 | operator 以上 |
 | WS-001 | WS | `ws://host/ws/dashboard` | ダッシュボードリアルタイム更新 | 全ロール |
 | WS-002 | WS | `ws://host/ws/picking/[taskId]` | ピッキング進捗リアルタイム更新 | operator 以上 |

@@ -2,6 +2,51 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireSession, isSessionUser, apiError } from '@/lib/api-helpers';
 import { PickingSchema } from '@/lib/schemas';
 import sql from '@/lib/db';
+import type { PickingCandidate } from '@/types';
+
+// 明細の商品をピッキングできる在庫を返す。
+// 並び順は期限の近い順（FEFO）、期限が同じか無い場合は入荷の古い順（FIFO）。期限切れは末尾にする
+export async function GET(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  const user = await requireSession();
+  if (!isSessionUser(user)) return user;
+
+  const { id: orderId } = await params;
+  const lineId = PickingSchema.shape.lineId.safeParse(req.nextUrl.searchParams.get('lineId'));
+  if (!lineId.success) return apiError('明細の指定に誤りがあります', 400);
+
+  const [line] = await sql`
+    SELECT sol.item_id
+    FROM shipping_order_lines sol
+    JOIN shipping_orders so ON so.id = sol.shipping_order_id
+    WHERE sol.id = ${lineId.data}
+      AND sol.shipping_order_id = ${orderId}
+      AND so.warehouse_id = ${user.warehouseId!}
+  `;
+  if (!line) return apiError('出荷明細が見つかりません', 404);
+
+  const candidates = await sql<PickingCandidate[]>`
+    SELECT
+      inv.id AS "inventoryId",
+      l.code AS "locationCode",
+      inv.lot_number AS "lotNumber",
+      inv.serial_number AS "serialNumber",
+      to_char(inv.expiry_date, 'YYYY-MM-DD') AS "expiryDate",
+      to_char(inv.received_at, 'YYYY-MM-DD') AS "receivedDate",
+      inv.quantity - inv.reserved_qty AS "availableQty",
+      COALESCE(inv.expiry_date < CURRENT_DATE, false) AS "isExpired"
+    FROM inventory inv
+    JOIN locations l ON l.id = inv.location_id
+    WHERE inv.warehouse_id = ${user.warehouseId!}
+      AND inv.item_id = ${line.item_id}
+      AND inv.quantity > inv.reserved_qty
+    ORDER BY "isExpired", inv.expiry_date ASC NULLS LAST, inv.received_at ASC, l.code ASC
+  `;
+
+  return NextResponse.json(candidates);
+}
 
 export async function POST(
   req: NextRequest,
@@ -13,9 +58,9 @@ export async function POST(
   const { id: orderId } = await params;
   const body = await req.json().catch(() => null);
   const parsed = PickingSchema.safeParse(body);
-  if (!parsed.success) return apiError('Validation error', 400, parsed.error.flatten());
+  if (!parsed.success) return apiError('入力内容に誤りがあります', 400, parsed.error.flatten());
 
-  const { lineId, pickedQty, locationId, lotNumber } = parsed.data;
+  const { lineId, pickedQty, inventoryId } = parsed.data;
 
   try {
     const result = await sql.begin(async (tx) => {
@@ -40,18 +85,19 @@ export async function POST(
         throw new Error('QTY_EXCEEDED');
       }
 
-      // 在庫を引き当て（楽観的ロック）
+      // 選択された在庫を取得（明細と同じ商品の在庫に限る）
       const [inv] = await tx`
-        SELECT id, quantity, reserved_qty, version
+        SELECT id, location_id, lot_number, serial_number, quantity, reserved_qty, version,
+               COALESCE(expiry_date < CURRENT_DATE, false) AS is_expired
         FROM inventory
-        WHERE warehouse_id = ${user.warehouseId!}
-          AND location_id = ${locationId}
+        WHERE id = ${inventoryId}
+          AND warehouse_id = ${user.warehouseId!}
           AND item_id = ${line.item_id}
-          AND COALESCE(lot_number, '') = COALESCE(${lotNumber ?? null}, '')
         FOR UPDATE
       `;
 
       if (!inv) throw new Error('INVENTORY_NOT_FOUND');
+      if (inv.is_expired) throw new Error('INVENTORY_EXPIRED');
       if (Number(inv.quantity) - Number(inv.reserved_qty) < pickedQty) {
         throw new Error('INSUFFICIENT_INVENTORY');
       }
@@ -67,13 +113,13 @@ export async function POST(
       `;
       if (!updated) throw new Error('OPTIMISTIC_LOCK_CONFLICT');
 
-      // 出荷明細を更新
+      // 出荷明細を更新。複数の在庫から取った場合、棚とロットは最後の分が残る（全件は在庫履歴に残る）
       const lineStatus = newPickedQty >= Number(line.ordered_qty) ? 'completed' : 'picking';
       await tx`
         UPDATE shipping_order_lines
         SET picked_qty = ${newPickedQty},
-            location_id = ${locationId},
-            lot_number = COALESCE(${lotNumber ?? null}, lot_number),
+            location_id = ${inv.location_id},
+            lot_number = ${inv.lot_number},
             status = ${lineStatus}
         WHERE id = ${lineId}
       `;
@@ -82,10 +128,10 @@ export async function POST(
       await tx`
         INSERT INTO inventory_transactions (
           warehouse_id, item_id, location_id, transaction_type,
-          quantity, lot_number, reference_type, reference_id, user_id
+          quantity, lot_number, serial_number, reference_type, reference_id, user_id
         ) VALUES (
-          ${user.warehouseId!}, ${line.item_id}, ${locationId},
-          'ship', ${-pickedQty}, ${lotNumber ?? null},
+          ${user.warehouseId!}, ${line.item_id}, ${inv.location_id},
+          'ship', ${-pickedQty}, ${inv.lot_number}, ${inv.serial_number},
           'shipping_order', ${orderId}, ${user.id}
         )
       `;
@@ -118,13 +164,14 @@ export async function POST(
     return NextResponse.json(result);
   } catch (err) {
     const msg = (err as Error).message;
-    if (msg === 'NOT_FOUND') return apiError('Line not found', 404);
-    if (msg === 'ORDER_CLOSED') return apiError('Order is already closed', 409);
-    if (msg === 'QTY_EXCEEDED') return apiError('Picked quantity exceeds ordered quantity', 422);
-    if (msg === 'INVENTORY_NOT_FOUND') return apiError('Inventory not found at location', 404);
-    if (msg === 'INSUFFICIENT_INVENTORY') return apiError('Insufficient inventory', 422);
-    if (msg === 'OPTIMISTIC_LOCK_CONFLICT') return apiError('Inventory was modified concurrently, please retry', 409);
+    if (msg === 'NOT_FOUND') return apiError('出荷明細が見つかりません', 404);
+    if (msg === 'ORDER_CLOSED') return apiError('この出荷指示は出荷済みまたはキャンセル済みです', 409);
+    if (msg === 'QTY_EXCEEDED') return apiError('ピッキング数が必要数を超えています', 422);
+    if (msg === 'INVENTORY_NOT_FOUND') return apiError('選択した在庫が見つかりません', 404);
+    if (msg === 'INVENTORY_EXPIRED') return apiError('期限切れの在庫はピッキングできません', 422);
+    if (msg === 'INSUFFICIENT_INVENTORY') return apiError('在庫が足りません。在庫を選び直してください', 422);
+    if (msg === 'OPTIMISTIC_LOCK_CONFLICT') return apiError('在庫が同時に更新されました。もう一度お試しください', 409);
     console.error('[POST /api/shipping/:id/picking]', err);
-    return apiError('Internal server error');
+    return apiError('ピッキングに失敗しました');
   }
 }

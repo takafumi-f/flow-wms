@@ -53,8 +53,7 @@ export const ShippingOrderSchema = z.object({
 export const PickingSchema = z.object({
   lineId: z.string().uuid(),
   pickedQty: z.number().int().positive(),
-  locationId: z.string().uuid(),
-  lotNumber: z.string().max(100).nullable().optional(),
+  inventoryId: z.string().uuid(),
 });
 
 export const ShipSchema = z.object({

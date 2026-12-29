@@ -345,8 +345,19 @@ export interface ShippingOrderLineInput {
 export interface PickingInput {
   lineId: string;
   pickedQty: number;
-  locationId: string;
+  inventoryId: string;
+}
+
+// GET /api/shipping/[id]/picking が返すピッキング候補の在庫
+export interface PickingCandidate {
+  inventoryId: string;
+  locationCode: string;
   lotNumber: string | null;
+  serialNumber: string | null;
+  expiryDate: string | null; // YYYY-MM-DD
+  receivedDate: string; // YYYY-MM-DD
+  availableQty: number;
+  isExpired: boolean;
 }
 
 export interface InventoryMoveInput {

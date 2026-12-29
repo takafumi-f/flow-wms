@@ -59,7 +59,7 @@ async function getOrder(id: string, warehouseId: string) {
     JOIN items i ON i.id = sol.item_id
     LEFT JOIN locations l ON l.id = sol.location_id
     WHERE sol.shipping_order_id = ${id}
-    ORDER BY sol.created_at
+    ORDER BY sol.created_at, sol.id
   `;
 
   return { ...order, lines };

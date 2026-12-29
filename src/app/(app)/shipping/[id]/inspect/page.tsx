@@ -33,7 +33,7 @@ async function getOrder(id: string, warehouseId: string) {
     FROM shipping_order_lines sol
     JOIN items i ON i.id = sol.item_id
     WHERE sol.shipping_order_id = ${id}
-    ORDER BY sol.created_at
+    ORDER BY sol.created_at, sol.id
   `;
 
   return { ...order, lines };
