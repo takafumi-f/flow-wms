@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireSession, requireWarehouseRole, isSessionUser, apiError } from '@/lib/api-helpers';
 import { PickingSchema } from '@/lib/schemas';
+import { getTokyoDate } from '@/lib/utils/date';
 import sql from '@/lib/db';
 import type { PickingCandidate } from '@/types';
 
@@ -36,7 +37,7 @@ export async function GET(
       to_char(inv.expiry_date, 'YYYY-MM-DD') AS "expiryDate",
       to_char(inv.received_at, 'YYYY-MM-DD') AS "receivedDate",
       inv.quantity - inv.reserved_qty AS "availableQty",
-      COALESCE(inv.expiry_date < CURRENT_DATE, false) AS "isExpired"
+      COALESCE(inv.expiry_date < ${getTokyoDate()}::date, false) AS "isExpired"
     FROM inventory inv
     JOIN locations l ON l.id = inv.location_id
     WHERE inv.warehouse_id = ${user.warehouseId!}
@@ -88,7 +89,7 @@ export async function POST(
       // 選択された在庫を取得（明細と同じ商品の在庫に限る）
       const [inv] = await tx`
         SELECT id, location_id, lot_number, serial_number, quantity, reserved_qty, version,
-               COALESCE(expiry_date < CURRENT_DATE, false) AS is_expired
+               COALESCE(expiry_date < ${getTokyoDate()}::date, false) AS is_expired
         FROM inventory
         WHERE id = ${inventoryId}
           AND warehouse_id = ${user.warehouseId}
