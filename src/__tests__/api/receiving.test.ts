@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { GET as list, POST as create } from '@/app/api/receiving/route';
 import { GET as detail, PUT as update } from '@/app/api/receiving/[id]/route';
+import { POST as complete } from '@/app/api/receiving/[id]/complete/route';
 import { loginAs } from './helpers/auth';
 import {
   addItem, addPartner, addReceiving, countOrders, createTenant, find, type Tenant,
 } from './helpers/data';
-import { call, muteErrorLog } from './helpers/request';
+import { call, callAtOnce, muteErrorLog } from './helpers/request';
 
 let tenant: Tenant;
 let other: Tenant;
@@ -185,12 +186,27 @@ describe('入荷予定の詳細と更新', () => {
     expect(await statusOf(id)).toBe('pending');
   });
 
-  it.failing('[A-RCV-14] 入荷完了・キャンセル済みの入荷予定は、状態を変えられない', async () => {
+  it('[A-RCV-14] 入荷完了・キャンセル済みの入荷予定は、更新できない', async () => {
     for (const status of ['completed', 'cancelled']) {
       const { id } = await addReceiving(tenant, [], { status });
-      expect((await call(update, { id, body: { status: 'pending' } })).status).toBe(422);
-      expect(await statusOf(id)).toBe(status);
+      for (const body of [{ status: 'pending' }, { note: '変更' }]) {
+        expect((await call(update, { id, body })).status).toBe(422);
+      }
+      expect(await find('receiving_orders', id)).toMatchObject({ status, note: null });
     }
+  });
+
+  it('[A-RCV-19] 入荷完了と同時に行ったキャンセルは受け付けない', async () => {
+    const { id } = await addReceiving(tenant, [
+      { item_id: itemId, ordered_qty: 10, received_qty: 5 },
+    ], { status: 'in_progress' });
+    const statuses = await callAtOnce(
+      { table: 'receiving_orders', id },
+      () => call(complete, { id, body: {} }),
+      () => call(update, { id, body: { status: 'cancelled' } }),
+    );
+    expect(statuses).toEqual([200, 422]);
+    expect(await statusOf(id)).toBe('completed');
   });
 
   it.failing('[A-RCV-17] 形式の違うIDは、見つからないものとして扱う', async () => {
