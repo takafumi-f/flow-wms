@@ -581,6 +581,7 @@ NextAuth が発行する署名付きの Cookie（JWT）で認証する。
 | 400 | 入力内容の形式誤り、存在しない日付（2026-02-31 など） |
 | 409 | 同じ倉庫で伝票番号が重複 |
 | 422 | 商品または取引先が、自分の会社に登録されていない |
+- **備考:** 当月の受注数が契約の上限に達している場合は422を返す（SC-031）
 
 ---
 
@@ -1643,6 +1644,42 @@ NextAuth が発行する署名付きの Cookie（JWT）で認証する。
 
 ---
 
+### API-065: 契約会社の更新
+
+- **メソッド:** PUT
+- **パス:** `/api/admin/clients/[id]`
+- **説明:** 契約会社のプラン・上限・有効/無効を更新する。ルールは SC-064 のとおり。
+- **認証:** 必要（運営会社の admin）
+- **リクエスト Body:** `plan`（`free` / `starter` / `growth` / `enterprise`）、`isActive`、`maxOrdersPerMonth`・`maxUsers`・`maxWarehouses`（1以上の整数。`enterprise` 以外では必須、`enterprise` では無視する）
+- **レスポンス（成功 200）:** 更新後の契約会社
+- **レスポンス（エラー）:** 400（形式誤り）、403（運営会社の admin ではない）、404（対象がない）、422（運営会社の無効化）
+
+---
+
+### API-066: 倉庫登録
+
+- **メソッド:** POST
+- **パス:** `/api/warehouses`
+- **説明:** 自分の会社の倉庫を登録する。
+- **認証:** 必要（admin）
+- **リクエスト Body:** `code`、`name`、`address`（任意）、`tel`（任意）
+- **レスポンス（成功 201）:** 登録した倉庫
+- **レスポンス（エラー）:** 400（形式誤り）、403（権限がない）、409（コードの重複）、422（契約の倉庫数の上限）
+
+---
+
+### API-067: 倉庫更新
+
+- **メソッド:** PUT
+- **パス:** `/api/warehouses/[id]`
+- **説明:** 倉庫の名前・住所・電話番号・有効/無効を更新する。コードは変更できない。
+- **認証:** 必要（admin）
+- **リクエスト Body:** `name`、`address`（任意）、`tel`（任意）、`isActive`
+- **レスポンス（成功 200）:** 更新後の倉庫
+- **レスポンス（エラー）:** 400（形式誤り）、403（権限がない）、404（対象がない）、422（契約の倉庫数の上限、担当者・在庫・未完了の入出荷がある倉庫の無効化）
+
+---
+
 ## KPI・レポート API
 
 ### API-044: 当日 KPI 取得
@@ -2032,5 +2069,8 @@ NextAuth が発行する署名付きの Cookie（JWT）で認証する。
 | API-062 | GET | `/api/shipping/[id]/delivery-note` | 納品書の印刷（PDF） | viewer 以上 |
 | API-063 | GET | `/api/reports/daily` | 入出荷日報取得・CSV/PDF出力 | manager 以上 |
 | API-064 | GET | `/api/reports/inventory` | 在庫レポート取得・CSV/PDF出力 | manager 以上 |
+| API-065 | PUT | `/api/admin/clients/[id]` | 契約会社のプラン・上限の更新 | 運営会社の admin |
+| API-066 | POST | `/api/warehouses` | 倉庫登録 | admin |
+| API-067 | PUT | `/api/warehouses/[id]` | 倉庫更新・無効化 | admin |
 | WS-001 | WS | `ws://host/ws/dashboard` | ダッシュボードリアルタイム更新 | 全ロール |
 | WS-002 | WS | `ws://host/ws/picking/[taskId]` | ピッキング進捗リアルタイム更新 | operator 以上 |
