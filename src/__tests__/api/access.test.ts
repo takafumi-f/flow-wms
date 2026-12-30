@@ -1,0 +1,126 @@
+import { randomUUID } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import type { SessionUser, UserRole } from '@/types';
+import { loginAs } from './helpers/auth';
+import {
+  addItem, addReceiving, addShipping, addStock, createTenant, type Tenant,
+} from './helpers/data';
+import { call, type Handler } from './helpers/request';
+
+interface Api {
+  name: string;
+  role: UserRole; // 必要なロール。viewer はログインしていれば使える
+  isWarehouseRequired: boolean; // 担当倉庫がなければ403にするか
+}
+
+const api = (name: string, role: UserRole, isWarehouseRequired: boolean): Api => (
+  { name, role, isWarehouseRequired }
+);
+
+const APIS: Api[] = [
+  api('GET /api/admin/clients', 'admin', false),
+  api('GET /api/alerts', 'viewer', true),
+  api('GET /api/billing', 'manager', true),
+  api('GET /api/inventory', 'viewer', false),
+  api('GET /api/inventory/detail', 'viewer', true),
+  api('GET /api/inventory/lots', 'viewer', true),
+  api('POST /api/inventory/move', 'operator', true),
+  api('GET /api/items', 'viewer', false),
+  api('POST /api/items', 'manager', false),
+  api('PUT /api/items/[id]', 'manager', false),
+  api('GET /api/kpi', 'viewer', true),
+  api('POST /api/locations', 'manager', true),
+  api('PUT /api/locations/[id]', 'manager', true),
+  api('GET /api/partners', 'viewer', false),
+  api('POST /api/partners', 'manager', false),
+  api('PUT /api/partners/[id]', 'manager', false),
+  api('GET /api/receiving', 'viewer', false),
+  api('POST /api/receiving', 'operator', true),
+  api('GET /api/receiving/[id]', 'viewer', false),
+  api('PUT /api/receiving/[id]', 'operator', true),
+  api('POST /api/receiving/[id]/complete', 'operator', true),
+  api('POST /api/receiving/[id]/inspect', 'operator', true),
+  api('GET /api/shipping', 'viewer', false),
+  api('POST /api/shipping', 'operator', true),
+  api('GET /api/shipping/[id]', 'viewer', false),
+  api('PUT /api/shipping/[id]', 'operator', true),
+  api('GET /api/shipping/[id]/picking', 'viewer', false), // 仕様は operator 以上（A-PIC-15）
+  api('POST /api/shipping/[id]/picking', 'operator', true),
+  api('POST /api/shipping/[id]/ship', 'operator', true),
+  api('POST /api/stocktakes', 'operator', true),
+  api('POST /api/stocktakes/[id]/cancel', 'manager', true),
+  api('POST /api/stocktakes/[id]/complete', 'manager', true),
+  api('POST /api/stocktakes/[id]/count', 'operator', true),
+  api('POST /api/users', 'admin', false),
+  api('PUT /api/users/[id]', 'admin', false),
+];
+
+const LOWER_ROLE: Partial<Record<UserRole, UserRole>> = {
+  admin: 'manager', manager: 'operator', operator: 'viewer',
+};
+
+const titled = (apis: Api[]) => apis.map((a) => [a.name, a] as const);
+
+async function callApi({ name }: Api, user: SessionUser | null) {
+  const [method, url] = name.split(' ');
+  const handlers = await import(`@/app${url}/route`);
+  loginAs(user);
+  const body = method === 'GET' ? undefined : {};
+  return call(handlers[method] as Handler, { id: randomUUID(), body });
+}
+
+let tenant: Tenant;
+beforeAll(async () => {
+  tenant = await createTenant();
+});
+
+it.each(titled(APIS))('[A-ACL-01] ログインしていなければ拒否する: %s', async (_name, target) => {
+  expect((await callApi(target, null)).status).toBe(401);
+});
+
+it.each(titled(APIS.filter((a) => a.role !== 'viewer')))(
+  '[A-ACL-02] 権限が1つ足りないと拒否する: %s',
+  async (_name, target) => {
+    expect((await callApi(target, tenant[LOWER_ROLE[target.role]!])).status).toBe(403);
+  },
+);
+
+it.each(titled(APIS))('[A-ACL-03] 必要な権限があれば拒否しない: %s', async (_name, target) => {
+  expect([401, 403]).not.toContain((await callApi(target, tenant[target.role])).status);
+});
+
+it.each(titled(APIS.filter((a) => a.isWarehouseRequired)))(
+  '[A-ACL-04] 担当倉庫がなければ拒否する: %s',
+  async (_name, target) => {
+    const user = { ...tenant[target.role], warehouseId: null };
+    expect((await callApi(target, user)).status).toBe(403);
+  },
+);
+
+it.each(titled(APIS.filter((a) => (
+  ['GET /api/receiving', 'GET /api/shipping', 'GET /api/inventory'].includes(a.name)
+))))('[A-ACL-05] 担当倉庫がなければ、一覧は空になる: %s', async (_name, target) => {
+  const item = await addItem(tenant);
+  await addStock(tenant, item.id, 1);
+  await addReceiving(tenant, [{ item_id: item.id, ordered_qty: 1 }]);
+  await addShipping(tenant, [{ item_id: item.id, ordered_qty: 1 }]);
+
+  expect((await callApi(target, tenant.viewer)).body.total).toBeGreaterThan(0);
+  const res = await callApi(target, { ...tenant.viewer, warehouseId: null });
+  expect(res.status).toBe(200);
+  expect(res.body).toMatchObject({ data: [], total: 0 });
+});
+
+it('[A-ACL-06] すべてのAPIを、上の確認の対象にしている', () => {
+  const root = path.join(process.cwd(), 'src/app');
+  const names = readdirSync(root, { recursive: true, encoding: 'utf8' })
+    .filter((file) => file.startsWith('api/') && file.endsWith('/route.ts'))
+    .filter((file) => !file.startsWith('api/auth/')) // ログインそのもの（A-AUT）
+    .flatMap((file) => {
+      const source = readFileSync(path.join(root, file), 'utf8');
+      const methods = [...source.matchAll(/export async function (GET|POST|PUT|PATCH|DELETE)/g)];
+      return methods.map(([, method]) => `${method} /${path.dirname(file)}`);
+    });
+  expect(names.sort()).toEqual(APIS.map((a) => a.name).sort());
+});

@@ -11,11 +11,11 @@ const lines: InspectionLine[] = [
 ];
 
 describe('applyScan', () => {
-  it('counts one item per barcode scan', () => {
+  it('[U-SIN-01] バーコードを1回スキャンするごとに1点数える', () => {
     expect(applyScan(lines, {}, '4901234567890')).toEqual({ ok: true, lineId: 'a', inspected: { a: 1 } });
   });
 
-  it('accepts the item code when no barcode is registered', () => {
+  it('[U-SIN-02] バーコードのない商品は、商品コードで照合できる', () => {
     expect(applyScan(lines, { a: 1 }, 'ITM002')).toEqual({
       ok: true,
       lineId: 'b',
@@ -23,20 +23,20 @@ describe('applyScan', () => {
     });
   });
 
-  it('rejects an item that is not in the order', () => {
+  it('[U-SIN-03] 出荷指示にない商品は受け付けない', () => {
     expect(applyScan(lines, {}, '9999999999999')).toEqual({ ok: false, reason: 'NOT_IN_ORDER' });
   });
 
-  it('rejects a scan beyond the ordered quantity', () => {
+  it('[U-SIN-04] 出荷数を超えるスキャンは受け付けない', () => {
     expect(applyScan(lines, { a: 2 }, '4901234567890')).toEqual({ ok: false, reason: 'QTY_EXCEEDED' });
   });
 
-  it('moves on to the next line when the same item is on several lines', () => {
+  it('[U-SIN-05] 同じ商品が複数の明細にあれば、次の明細を数える', () => {
     const dup = [lines[0], { ...lines[0], id: 'c', orderedQty: 1 }];
     expect(applyScan(dup, { a: 2 }, '4901234567890')).toMatchObject({ ok: true, lineId: 'c' });
   });
 
-  it('does not modify the given counts', () => {
+  it('[U-SIN-06] 渡した検品数を直接変更しない', () => {
     const inspected = { a: 1 };
     applyScan(lines, inspected, '4901234567890');
     expect(inspected).toEqual({ a: 1 });
@@ -44,13 +44,13 @@ describe('applyScan', () => {
 });
 
 describe('isInspectionComplete', () => {
-  it('is true only when every line matches the ordered quantity', () => {
+  it('[U-SIN-07] 全明細の検品数が出荷数と一致したときだけ完了とする', () => {
     expect(isInspectionComplete(lines, { a: 2, b: 1 })).toBe(true);
     expect(isInspectionComplete(lines, { a: 2 })).toBe(false);
     expect(isInspectionComplete(lines, { a: 3, b: 1 })).toBe(false);
   });
 
-  it('is false for an order without lines', () => {
+  it('[U-SIN-08] 明細のない出荷指示は完了としない', () => {
     expect(isInspectionComplete([], {})).toBe(false);
   });
 });
@@ -58,23 +58,28 @@ describe('isInspectionComplete', () => {
 describe('getShipBlockReason', () => {
   const picked = [{ id: 'a', orderedQty: 2, pickedQty: 2 }];
 
-  it('allows shipping when picking and inspection are complete', () => {
+  it('[U-SIN-09] ピッキングと検品が完了していれば出荷できる', () => {
     expect(getShipBlockReason('packed', picked, { a: 2 })).toBeNull();
   });
 
-  it('blocks orders that are already shipped or cancelled', () => {
+  it('[U-SIN-10] 出荷済み・キャンセル済みは出荷できない', () => {
     expect(getShipBlockReason('shipped', picked, { a: 2 })).toBe('ORDER_CLOSED');
     expect(getShipBlockReason('cancelled', picked, { a: 2 })).toBe('ORDER_CLOSED');
   });
 
-  it('blocks orders whose picking is not complete', () => {
+  it('[U-SIN-11] ピッキングが完了していなければ出荷できない', () => {
     expect(getShipBlockReason('picking', picked, { a: 2 })).toBe('PICKING_INCOMPLETE');
     expect(
       getShipBlockReason('packed', [{ id: 'a', orderedQty: 2, pickedQty: 1 }], { a: 2 }),
     ).toBe('PICKING_INCOMPLETE');
   });
 
-  it('blocks orders whose inspected quantity does not match', () => {
+  it('[U-SIN-12] 検品数が一致しなければ出荷できない', () => {
     expect(getShipBlockReason('packed', picked, { a: 1 })).toBe('INSPECTION_INCOMPLETE');
+  });
+
+  it('[U-SIN-13] 複数の明細のうち1つでも未ピッキングなら出荷できない', () => {
+    const partlyPicked = [...picked, { id: 'b', orderedQty: 1, pickedQty: 0 }];
+    expect(getShipBlockReason('packed', partlyPicked, { a: 2, b: 1 })).toBe('PICKING_INCOMPLETE');
   });
 });

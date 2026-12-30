@@ -1,31 +1,38 @@
 import type { Config } from 'jest';
 
+const common = {
+  testEnvironment: 'node',
+  preset: 'ts-jest',
+  moduleNameMapper: {
+    '^@/(.*)$': '<rootDir>/src/$1',
+  },
+};
+
 const config: Config = {
   projects: [
     {
-      displayName: 'node',
+      ...common,
+      displayName: 'lib',
       testMatch: ['<rootDir>/src/__tests__/lib/**/*.test.ts'],
-      testEnvironment: 'node',
-      preset: 'ts-jest',
-      moduleNameMapper: {
-        '^@/(.*)$': '<rootDir>/src/$1',
-      },
     },
     {
-      displayName: 'jsdom',
+      ...common,
+      displayName: 'api',
       testMatch: ['<rootDir>/src/__tests__/api/**/*.test.ts'],
-      testEnvironment: 'node',
-      preset: 'ts-jest',
+      globalSetup: '<rootDir>/src/__tests__/api/helpers/global-setup.ts',
+      globalTeardown: '<rootDir>/src/__tests__/api/helpers/global-teardown.ts',
+      setupFilesAfterEnv: ['<rootDir>/src/__tests__/api/helpers/setup.ts'],
       moduleNameMapper: {
-        '^@/(.*)$': '<rootDir>/src/$1',
+        // ログイン状態だけは偽物に置き換える
+        '^@/lib/auth$': '<rootDir>/src/__tests__/api/helpers/auth.ts',
+        ...common.moduleNameMapper,
       },
     },
   ],
   collectCoverageFrom: [
     'src/lib/**/*.ts',
-    '!src/lib/db.ts',
+    'src/app/api/**/*.ts',
     '!src/lib/redis.ts',
-    '!src/lib/auth.ts',
   ],
 };
 

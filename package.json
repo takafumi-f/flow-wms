@@ -9,6 +9,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "next lint",
     "test": "jest",
+    "test:unit": "jest --selectProjects lib",
+    "test:api": "jest --selectProjects api",
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage",
     "db:migrate": "psql $DATABASE_URL -f db/schema.sql",

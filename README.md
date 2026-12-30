@@ -118,7 +118,9 @@ npm run dev
 | `npm run dev` | 開発サーバーを起動（ホットリロード有効） |
 | `npm run build` | 本番用ビルドを生成 |
 | `npm run start` | 本番ビルドを起動 |
-| `npm run test` | テストを実行（Jest / Vitest） |
+| `npm run test` | すべてのテストを実行（Docker が必要） |
+| `npm run test:unit` | 計算・判定の部品のテストだけを実行 |
+| `npm run test:api` | API のテストだけを実行（Docker が必要） |
 | `npm run typecheck` | TypeScript の型チェックのみ実行 |
 | `npm run lint` | ESLint によるコード品質チェック |
 | `npm run format` | Prettier によるコード整形 |

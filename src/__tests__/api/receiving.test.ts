@@ -1,0 +1,200 @@
+import { randomUUID } from 'node:crypto';
+import { GET as list, POST as create } from '@/app/api/receiving/route';
+import { GET as detail, PUT as update } from '@/app/api/receiving/[id]/route';
+import { loginAs } from './helpers/auth';
+import {
+  addItem, addPartner, addReceiving, countOrders, createTenant, find, type Tenant,
+} from './helpers/data';
+import { call, muteErrorLog } from './helpers/request';
+
+let tenant: Tenant;
+let other: Tenant;
+let itemId: string;
+
+beforeEach(async () => {
+  [tenant, other] = [await createTenant(), await createTenant()];
+  itemId = (await addItem(tenant)).id;
+  loginAs(tenant.operator);
+});
+
+const newOrder = (overrides = {}) => ({
+  orderNumber: 'RCV-NEW', lines: [{ itemId, orderedQty: 10 }], ...overrides,
+});
+const orderNumbers = (body: { data: { order_number: string }[] }) => (
+  body.data.map((o) => o.order_number)
+);
+
+describe('入荷予定の登録', () => {
+  it('[A-RCV-01] 入荷予定と明細を登録する', async () => {
+    const supplier = await addPartner(tenant);
+    const res = await call(create, {
+      body: newOrder({
+        supplierId: supplier.id, expectedDate: '2026-06-30', note: '午前着',
+        lines: [
+          { itemId, orderedQty: 10, lotNumber: 'L1', expiryDate: '2027-01-31' },
+          { itemId, orderedQty: 5 },
+        ],
+      }),
+    });
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({
+      status: 'pending', warehouse_id: tenant.warehouseId, order_number: 'RCV-NEW',
+      supplier_id: supplier.id, note: '午前着', created_by: tenant.operator.id,
+    });
+
+    const { body } = await call(detail, { id: res.body.id });
+    expect(body.expected_date).toMatch('2026-06-30');
+    expect(body.lines).toHaveLength(2);
+    expect(body.lines).toContainEqual(expect.objectContaining({
+      ordered_qty: 10, received_qty: 0, lot_number: 'L1',
+      expiry_date: expect.stringContaining('2027-01-31'),
+    }));
+    expect(body.lines).toContainEqual(expect.objectContaining({ ordered_qty: 5, lot_number: null }));
+  });
+
+  it('[A-RCV-02] 入力に誤りがあれば登録しない', async () => {
+    const invalid = [
+      newOrder({ lines: [] }),
+      newOrder({ lines: [{ itemId, orderedQty: 0 }] }),
+      newOrder({ orderNumber: '' }),
+    ];
+    for (const body of invalid) expect((await call(create, { body })).status).toBe(400);
+    expect(await countOrders('receiving_orders', tenant)).toBe(0);
+  });
+
+  it('[A-RCV-03] 同じ倉庫で伝票番号が重複したら登録しない', async () => {
+    expect((await call(create, { body: newOrder() })).status).toBe(201);
+    expect((await call(create, { body: newOrder() })).status).toBe(409);
+    expect(await countOrders('receiving_orders', tenant)).toBe(1);
+  });
+
+  it('[A-RCV-04] 別の倉庫なら同じ伝票番号を使える', async () => {
+    await addReceiving(other, [], { order_number: 'RCV-NEW' });
+    expect((await call(create, { body: newOrder() })).status).toBe(201);
+  });
+
+  it('[A-RCV-05] 明細の1つでも登録に失敗したら、全体を取り消す', async () => {
+    muteErrorLog();
+    const lines = [{ itemId, orderedQty: 1 }, { itemId: randomUUID(), orderedQty: 1 }];
+    const res = await call(create, { body: newOrder({ lines }) });
+    expect(res.status).toBeGreaterThanOrEqual(400);
+    expect(await countOrders('receiving_orders', tenant)).toBe(0);
+  });
+
+  it.failing('[A-RCV-15] 存在しない日付は受け付けない', async () => {
+    muteErrorLog();
+    const res = await call(create, { body: newOrder({ expectedDate: '2026-02-31' }) });
+    expect(res.status).toBe(400);
+  });
+
+  it.failing('[A-RCV-16] 別の会社の商品・取引先は登録できない', async () => {
+    const item = await addItem(other);
+    const supplier = await addPartner(other);
+    await call(create, { body: newOrder({ lines: [{ itemId: item.id, orderedQty: 1 }] }) });
+    await call(create, { body: newOrder({ orderNumber: 'RCV-2', supplierId: supplier.id }) });
+    expect(await countOrders('receiving_orders', tenant)).toBe(0);
+  });
+});
+
+describe('入荷予定の一覧', () => {
+  it('[A-RCV-06] 一覧は、担当倉庫の分だけを新しい順に返す', async () => {
+    const supplier = await addPartner(tenant, { name: '仕入先A' });
+    await addReceiving(tenant, [], {
+      order_number: 'OLD', created_at: '2026-06-01T00:00:00Z', supplier_id: supplier.id,
+    });
+    await addReceiving(tenant, [], { order_number: 'NEW', created_at: '2026-06-02T00:00:00Z' });
+    await addReceiving(other, []);
+
+    const { status, body } = await call(list);
+    expect(status).toBe(200);
+    expect(orderNumbers(body)).toEqual(['NEW', 'OLD']);
+    expect(body.data[1].supplier_name).toBe('仕入先A');
+    expect(body.total).toBe(2);
+  });
+
+  it('[A-RCV-07] 一覧を、状態と入荷予定日で絞り込む', async () => {
+    await addReceiving(tenant, [], { order_number: 'P-0630', expected_date: '2026-06-30' });
+    await addReceiving(tenant, [], { order_number: 'P-0701', expected_date: '2026-07-01' });
+    await addReceiving(tenant, [], {
+      order_number: 'C-0702', expected_date: '2026-07-02', status: 'completed',
+    });
+
+    const search = async (query: Record<string, string>) => (
+      orderNumbers((await call(list, { query })).body).sort()
+    );
+    expect(await search({ status: 'completed' })).toEqual(['C-0702']);
+    expect(await search({ dateFrom: '2026-07-01' })).toEqual(['C-0702', 'P-0701']);
+    expect(await search({ dateTo: '2026-07-01' })).toEqual(['P-0630', 'P-0701']);
+    expect(await search({ status: 'pending', dateFrom: '2026-07-01' })).toEqual(['P-0701']);
+  });
+
+  it('[A-RCV-08] 一覧を、ページごとに分けて返す', async () => {
+    for (const day of ['01', '02', '03']) {
+      await addReceiving(tenant, [], { order_number: day, created_at: `2026-06-${day}T00:00:00Z` });
+    }
+    const { body } = await call(list, { query: { page: '2', limit: '2' } });
+    expect(orderNumbers(body)).toEqual(['01']);
+    expect(body).toMatchObject({ total: 3, page: 2, limit: 2, totalPages: 2 });
+  });
+
+  it('[A-RCV-09] 一覧の条件に誤りがあれば拒否する', async () => {
+    const invalid: Record<string, string>[] = [{ status: 'unknown' }, { page: '0' }, { limit: '101' }];
+    for (const query of invalid) expect((await call(list, { query })).status).toBe(400);
+  });
+});
+
+describe('入荷予定の詳細と更新', () => {
+  const statusOf = async (id: string) => (await find('receiving_orders', id)).status;
+
+  it('[A-RCV-10] 詳細は、明細を登録順に、商品名を含めて返す', async () => {
+    const item = await addItem(tenant, { code: 'ITM-B', name: '商品B' });
+    const { id } = await addReceiving(tenant, [
+      { item_id: item.id, ordered_qty: 5, created_at: '2026-06-02T00:00:00Z' },
+      { item_id: itemId, ordered_qty: 10, created_at: '2026-06-01T00:00:00Z' },
+    ]);
+    const { status, body } = await call(detail, { id });
+    expect(status).toBe(200);
+    expect(body.lines).toHaveLength(2);
+    expect(body.lines[1]).toMatchObject({ item_code: 'ITM-B', item_name: '商品B', ordered_qty: 5 });
+  });
+
+  it('[A-RCV-11] 別の会社の入荷予定は、見ることも変えることもできない', async () => {
+    const { id } = await addReceiving(other, []);
+    expect((await call(detail, { id })).status).toBe(404);
+    expect((await call(update, { id, body: { status: 'cancelled' } })).status).toBe(404);
+    expect(await statusOf(id)).toBe('pending');
+  });
+
+  it('[A-RCV-12] 備考の変更とキャンセルができる', async () => {
+    const { id } = await addReceiving(tenant, []);
+    expect((await call(update, { id, body: { note: '延期' } })).body)
+      .toMatchObject({ note: '延期', status: 'pending' });
+    const res = await call(update, { id, body: { status: 'cancelled' } });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ note: '延期', status: 'cancelled' });
+  });
+
+  it('[A-RCV-18] 更新する内容がなければ拒否する', async () => {
+    const { id } = await addReceiving(tenant, []);
+    expect((await call(update, { id })).status).toBe(400);
+  });
+
+  it('[A-RCV-13] 更新のAPIでは、入荷完了にできない', async () => {
+    const { id } = await addReceiving(tenant, []);
+    expect((await call(update, { id, body: { status: 'completed' } })).status).toBe(400);
+    expect(await statusOf(id)).toBe('pending');
+  });
+
+  it.failing('[A-RCV-14] 入荷完了・キャンセル済みの入荷予定は、状態を変えられない', async () => {
+    for (const status of ['completed', 'cancelled']) {
+      const { id } = await addReceiving(tenant, [], { status });
+      expect((await call(update, { id, body: { status: 'pending' } })).status).toBe(422);
+      expect(await statusOf(id)).toBe(status);
+    }
+  });
+
+  it.failing('[A-RCV-17] 形式の違うIDは、見つからないものとして扱う', async () => {
+    expect((await call(detail, { id: 'abc' })).status).toBe(404);
+    expect((await call(update, { id: 'abc', body: { note: 'x' } })).status).toBe(404);
+  });
+});
