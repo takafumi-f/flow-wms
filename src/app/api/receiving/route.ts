@@ -3,6 +3,7 @@ import {
   requireSession, requireWarehouseRole, isSessionUser, apiError, isUniqueViolation, paginate,
   toErrorResponse,
 } from '@/lib/api-helpers';
+import { recordAudit } from '@/lib/audit';
 import { assertOrderReferences } from '@/lib/orders';
 import { ReceivingOrderSchema, ReceivingQuerySchema } from '@/lib/schemas';
 import sql from '@/lib/db';
@@ -76,6 +77,14 @@ export async function POST(req: NextRequest) {
         `;
       }
 
+      await recordAudit(tx, req.headers, user, {
+        action: 'create', targetType: 'receiving_order', targetId: ro.id, targetLabel: orderNumber,
+        after: {
+          expected_date: expectedDate ?? null,
+          line_count: lines.length,
+          total_qty: lines.reduce((sum, l) => sum + l.orderedQty, 0),
+        },
+      });
       return [ro];
     });
 

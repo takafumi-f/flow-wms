@@ -343,6 +343,25 @@ CREATE TABLE IF NOT EXISTS stocktake_lines (
 );
 
 -- ============================================================
+-- 監査ログ（だれが・いつ・何をしたか）
+-- ============================================================
+CREATE TABLE IF NOT EXISTS audit_logs (
+  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  tenant_id UUID NOT NULL,
+  warehouse_id UUID,
+  user_id UUID NOT NULL,
+  user_name VARCHAR(255) NOT NULL,
+  ip_address INET,
+  action VARCHAR(50) NOT NULL,
+  target_type VARCHAR(50),
+  target_id UUID,
+  target_label VARCHAR(255),
+  before_data JSONB,
+  after_data JSONB,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- ============================================================
 -- インデックス
 -- ============================================================
 CREATE INDEX IF NOT EXISTS idx_warehouses_tenant ON warehouses(tenant_id);
@@ -362,6 +381,7 @@ CREATE INDEX IF NOT EXISTS idx_shipping_orders_warehouse_status ON shipping_orde
 CREATE INDEX IF NOT EXISTS idx_shipping_orders_priority ON shipping_orders(priority DESC, required_date ASC);
 CREATE INDEX IF NOT EXISTS idx_ec_orders_tenant ON ec_orders(tenant_id, platform);
 CREATE INDEX IF NOT EXISTS idx_ec_orders_status ON ec_orders(status);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_tenant ON audit_logs(tenant_id, created_at DESC, id DESC);
 
 -- ============================================================
 -- updated_at 自動更新トリガー
@@ -391,3 +411,17 @@ BEGIN
   END LOOP;
 END;
 $$;
+
+-- ============================================================
+-- 監査ログの変更と削除を禁止するトリガー
+-- ============================================================
+CREATE OR REPLACE FUNCTION reject_audit_log_change()
+RETURNS TRIGGER AS $$
+BEGIN
+  RAISE EXCEPTION '監査ログは変更・削除できません';
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE OR REPLACE TRIGGER trg_audit_logs_append_only
+BEFORE UPDATE OR DELETE OR TRUNCATE ON audit_logs
+FOR EACH STATEMENT EXECUTE FUNCTION reject_audit_log_change();

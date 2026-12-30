@@ -36,13 +36,15 @@ export async function assertCanAddActiveUser(
   }
 }
 
-export async function assertWarehouseInTenant(
+// 自分の会社の有効な倉庫であることを確かめて返す
+export async function getActiveWarehouse(
   tx: TransactionSql,
   tenantId: string,
   warehouseId: string,
-): Promise<void> {
-  const [warehouse] = await tx`
-    SELECT 1 FROM warehouses WHERE id = ${warehouseId} AND tenant_id = ${tenantId} AND is_active
+): Promise<{ name: string }> {
+  const [warehouse] = await tx<{ name: string }[]>`
+    SELECT name FROM warehouses WHERE id = ${warehouseId} AND tenant_id = ${tenantId} AND is_active
   `;
   if (!warehouse) throw new BusinessError('担当倉庫が見つかりません', 422);
+  return warehouse;
 }

@@ -2,8 +2,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import {
   requireWarehouseRole, isSessionUser, apiError, BusinessError, toErrorResponse,
 } from '@/lib/api-helpers';
+import { recordAudit } from '@/lib/audit';
 import { addStock, lockActiveLocation } from '@/lib/inventory';
 import { InventoryMoveSchema } from '@/lib/schemas';
+import { getRecordValues } from '@/lib/utils/audit';
 import sql from '@/lib/db';
 
 export async function POST(req: NextRequest) {
@@ -24,7 +26,9 @@ export async function POST(req: NextRequest) {
       const [src] = await tx`
         SELECT id, item_id, location_id, lot_number, serial_number,
                to_char(expiry_date, 'YYYY-MM-DD') AS expiry_date, received_at,
-               quantity - reserved_qty AS available_qty
+               quantity - reserved_qty AS available_qty,
+               (SELECT code FROM items WHERE id = item_id) AS item_code,
+               (SELECT code FROM locations WHERE id = location_id) AS location_code
         FROM inventory
         WHERE id = ${inventoryId} AND warehouse_id = ${user.warehouseId}
         FOR UPDATE
@@ -66,6 +70,13 @@ export async function POST(req: NextRequest) {
           (${user.warehouseId}, ${src.item_id}, ${toLocationId}, 'move', ${quantity},
            ${src.lot_number}, ${src.serial_number}, 'move', ${user.id}, ${note})
       `;
+      await recordAudit(tx, req.headers, user, {
+        action: 'move', targetType: 'inventory', targetId: inventoryId, targetLabel: src.item_code,
+        after: getRecordValues({
+          from_location: src.location_code, to_location: toLocationCode, quantity,
+          lot_number: src.lot_number, expiry_date: src.expiry_date, note,
+        }),
+      });
     });
 
     return NextResponse.json({ success: true });

@@ -3,10 +3,12 @@ import bcrypt from 'bcryptjs';
 import {
   requireRole, isSessionUser, apiError, BusinessError, toErrorResponse,
 } from '@/lib/api-helpers';
+import { recordAudit } from '@/lib/audit';
 import { UserUpdateSchema } from '@/lib/schemas';
 import {
-  assertCanAddActiveUser, assertWarehouseInTenant, lockTenantForUserChange,
+  assertCanAddActiveUser, getActiveWarehouse, lockTenantForUserChange,
 } from '@/lib/users';
+import { getChanges } from '@/lib/utils/audit';
 import sql from '@/lib/db';
 
 export async function PUT(
@@ -28,7 +30,9 @@ export async function PUT(
       const { maxUsers } = await lockTenantForUserChange(tx, user);
 
       const [current] = await tx`
-        SELECT id, is_active, warehouse_id FROM users
+        SELECT id, name, role, is_active, warehouse_id,
+               (SELECT w.name FROM warehouses w WHERE w.id = users.warehouse_id) AS warehouse
+        FROM users
         WHERE id = ${id} AND tenant_id = ${user.tenantId}
         FOR UPDATE
       `;
@@ -40,9 +44,9 @@ export async function PUT(
       if (d.isActive && !current.is_active) {
         await assertCanAddActiveUser(tx, user.tenantId, maxUsers);
       }
-      if (d.warehouseId !== current.warehouse_id) {
-        await assertWarehouseInTenant(tx, user.tenantId, d.warehouseId);
-      }
+      const warehouse = d.warehouseId === current.warehouse_id
+        ? current.warehouse
+        : (await getActiveWarehouse(tx, user.tenantId, d.warehouseId)).name;
 
       const [row] = await tx`
         UPDATE users SET
@@ -55,6 +59,12 @@ export async function PUT(
         WHERE id = ${id}
         RETURNING id, email, name, role, warehouse_id, is_active
       `;
+      const changes = getChanges(current, { ...row, warehouse });
+      await recordAudit(tx, req.headers, user, {
+        action: 'update', targetType: 'user', targetId: id, targetLabel: row.email,
+        before: changes.before,
+        after: { ...changes.after, ...(passwordHash && { password: '再設定' }) },
+      });
       return row;
     });
     return NextResponse.json(updated);

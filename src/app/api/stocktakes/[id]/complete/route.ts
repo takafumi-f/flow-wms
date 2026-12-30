@@ -3,6 +3,7 @@ import type { TransactionSql } from 'postgres';
 import {
   requireWarehouseRole, isSessionUser, BusinessError, toErrorResponse, type WarehouseUser,
 } from '@/lib/api-helpers';
+import { recordAudit } from '@/lib/audit';
 import { allocateDifference, type StockRow } from '@/lib/utils/stocktake';
 import sql from '@/lib/db';
 
@@ -17,7 +18,7 @@ interface DifferenceLine {
 
 // 差異を在庫に反映して、棚卸を完了にする
 export async function POST(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
   const user = await requireWarehouseRole('manager');
@@ -28,7 +29,7 @@ export async function POST(
   try {
     const result = await sql.begin(async (tx) => {
       const [stocktake] = await tx`
-        SELECT status FROM stocktakes
+        SELECT status, name FROM stocktakes
         WHERE id = ${id} AND warehouse_id = ${user.warehouseId}
         FOR UPDATE
       `;
@@ -60,6 +61,10 @@ export async function POST(
         UPDATE stocktakes SET status = 'completed', completed_at = NOW(), updated_at = NOW()
         WHERE id = ${id}
       `;
+      await recordAudit(tx, req.headers, user, {
+        action: 'complete', targetType: 'stocktake', targetId: id, targetLabel: stocktake.name,
+        after: { adjusted_lines: lines.length },
+      });
       return { success: true, adjustedLines: lines.length };
     });
     return NextResponse.json(result);

@@ -2,7 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import {
   requireRole, isSessionUser, apiError, BusinessError, toErrorResponse,
 } from '@/lib/api-helpers';
+import { recordAudit } from '@/lib/audit';
 import { ItemUpdateSchema } from '@/lib/schemas';
+import { getChanges } from '@/lib/utils/audit';
 import sql from '@/lib/db';
 
 export async function PUT(
@@ -21,7 +23,7 @@ export async function PUT(
   try {
     const item = await sql.begin(async (tx) => {
       const [current] = await tx`
-        SELECT id FROM items WHERE id = ${id} AND tenant_id = ${user.tenantId} FOR UPDATE
+        SELECT * FROM items WHERE id = ${id} AND tenant_id = ${user.tenantId} FOR UPDATE
       `;
       if (!current) throw new BusinessError('商品が見つかりません', 404);
 
@@ -42,6 +44,10 @@ export async function PUT(
         WHERE id = ${id}
         RETURNING *
       `;
+      await recordAudit(tx, req.headers, user, {
+        action: 'update', targetType: 'item', targetId: id, targetLabel: updated.code,
+        ...getChanges(current, updated),
+      });
       return updated;
     });
     return NextResponse.json(item);

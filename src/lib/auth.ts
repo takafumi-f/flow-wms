@@ -95,33 +95,43 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         email: { label: 'Email', type: 'email' },
         password: { label: 'Password', type: 'password' },
       },
-      async authorize(credentials) {
+      async authorize(credentials, request) {
         if (!credentials?.email || !credentials?.password) return null;
 
         // DBは動的インポートでクライアントサイドでのエラーを回避
         const { default: sql } = await import('@/lib/db');
-        const { startLoginAttempt, clearLoginFailures } = await import('@/lib/login-attempts');
+        const { startLoginAttempt } = await import('@/lib/login-attempts');
+        const { recordAudit } = await import('@/lib/audit');
 
-        const [user] = await sql<(UserRow & { password_hash: string })[]>`
+        const [user] = await sql<(UserRow & { password_hash: string; can_login: boolean })[]>`
           SELECT u.id, u.tenant_id, u.warehouse_id, u.email,
-                 u.password_hash, u.name, u.role, t.is_platform_owner
+                 u.password_hash, u.name, u.role, t.is_platform_owner,
+                 u.is_active AND t.is_active AS can_login
           FROM users u
           JOIN tenants t ON t.id = u.tenant_id
           WHERE u.email = ${credentials.email as string}
-            AND u.is_active
-            AND t.is_active
         `;
 
         if (!user) return null;
         if (!(await startLoginAttempt(user.id))) return null;
 
         const isValid = await bcrypt.compare(credentials.password as string, user.password_hash);
-        if (!isValid) return null;
+        const sessionUser = toSessionUser(user);
+        if (!isValid || !user.can_login) {
+          await recordAudit(sql, request.headers, sessionUser, {
+            action: 'login_failed', after: { reason: isValid ? 'inactive' : 'wrong_password' },
+          });
+          return null;
+        }
 
-        await clearLoginFailures(user.id);
-        await sql`UPDATE users SET last_login_at = NOW() WHERE id = ${user.id}`;
-
-        return toSessionUser(user);
+        await sql.begin(async (tx) => {
+          await tx`
+            UPDATE users SET last_login_at = NOW(), failed_login_count = 0, locked_until = NULL
+            WHERE id = ${user.id}
+          `;
+          await recordAudit(tx, request.headers, sessionUser, { action: 'login' });
+        });
+        return sessionUser;
       },
     }),
   ],
@@ -139,6 +149,18 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       session.user.role = token.role;
       session.user.isPlatformOwner = token.isPlatformOwner;
       return session;
+    },
+  },
+  events: {
+    async signOut(message) {
+      if (!('token' in message) || !message.token) return;
+      const { headers } = await import('next/headers');
+      const { default: sql } = await import('@/lib/db');
+      const { recordAudit } = await import('@/lib/audit');
+      const { id, tenantId, warehouseId, name } = message.token;
+      await recordAudit(
+        sql, await headers(), { id, tenantId, warehouseId, name: name ?? '' }, { action: 'logout' },
+      );
     },
   },
   pages: {

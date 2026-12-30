@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import {
   apiError, BusinessError, isUniqueViolation, toErrorResponse,
 } from '@/lib/api-helpers';
+import { recordAudit } from '@/lib/audit';
 import { SignupSchema } from '@/lib/schemas';
 import { getPlanLimits } from '@/lib/utils/tenant';
 import { isSignupEnabled } from '@/lib/utils/signup';
@@ -40,10 +41,17 @@ export async function POST(req: NextRequest) {
         VALUES (${tenant.id}, 'WH001', ${d.warehouseName})
         RETURNING id
       `;
-      await tx`
+      const [admin] = await tx`
         INSERT INTO users (tenant_id, warehouse_id, email, password_hash, name, role)
         VALUES (${tenant.id}, ${warehouse.id}, ${d.email}, ${passwordHash}, ${d.name}, 'admin')
+        RETURNING id
       `;
+      await recordAudit(
+        tx,
+        req.headers,
+        { id: admin.id, tenantId: tenant.id, warehouseId: warehouse.id, name: d.name },
+        { action: 'signup', after: { company: d.companyName, warehouse: d.warehouseName } },
+      );
     });
     return NextResponse.json({ success: true }, { status: 201 });
   } catch (err) {

@@ -2,8 +2,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import {
   requireWarehouseRole, isSessionUser, apiError, BusinessError, toErrorResponse,
 } from '@/lib/api-helpers';
+import { recordAudit } from '@/lib/audit';
 import { addStock, lockActiveLocation } from '@/lib/inventory';
 import { InspectSchema } from '@/lib/schemas';
+import { getRecordValues } from '@/lib/utils/audit';
 import { getInspectionError, getRemainingQty } from '@/lib/utils/receiving-inspection';
 import sql from '@/lib/db';
 
@@ -27,7 +29,7 @@ export async function POST(
     const result = await sql.begin(async (tx) => {
       const [line] = await tx`
         SELECT rol.item_id, rol.ordered_qty, rol.received_qty, ro.status AS order_status,
-               i.lot_managed, i.expiry_managed
+               ro.order_number, i.code AS item_code, i.lot_managed, i.expiry_managed
         FROM receiving_order_lines rol
         JOIN receiving_orders ro ON ro.id = rol.receiving_order_id
         JOIN items i ON i.id = rol.item_id
@@ -104,6 +106,15 @@ export async function POST(
         RETURNING ro.status
       `;
 
+      await recordAudit(tx, req.headers, user, {
+        action: 'inspect',
+        targetType: 'receiving_order', targetId: orderId, targetLabel: line.order_number,
+        after: getRecordValues({
+          item: line.item_code, location: locationCode, quantity: scannedQty,
+          lot_number: lotNumber, expiry_date: expiryDate,
+          status: order.status === 'completed' ? order.status : null,
+        }),
+      });
       return { success: true, receivedQty, orderStatus: order.status as string };
     });
 

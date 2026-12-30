@@ -124,6 +124,16 @@ export async function countOrders(table: 'receiving_orders' | 'shipping_orders',
   return row.cnt as number;
 }
 
+// 会社の監査ログを、記録した順に返す
+export async function getAuditLogs(tenantId: string) {
+  return [...await sql`
+    SELECT user_id AS "userId", user_name AS "userName", host(ip_address) AS ip, action,
+           target_type AS "targetType", target_id AS "targetId", target_label AS label,
+           before_data AS before, after_data AS after
+    FROM audit_logs WHERE tenant_id = ${tenantId} ORDER BY id
+  `];
+}
+
 // 倉庫の在庫を、棚・ロット・期限の順に返す
 export async function getStock(t: Tenant) {
   return [...await sql`

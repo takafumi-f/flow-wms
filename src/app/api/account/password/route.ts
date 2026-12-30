@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import { requireSession, isSessionUser, apiError, toErrorResponse } from '@/lib/api-helpers';
+import { recordAudit } from '@/lib/audit';
 import { LOCK_MINUTES, startLoginAttempt } from '@/lib/login-attempts';
 import { PasswordChangeSchema } from '@/lib/schemas';
 import sql from '@/lib/db';
@@ -28,12 +29,15 @@ export async function PUT(req: NextRequest) {
     }
 
     const passwordHash = await bcrypt.hash(newPassword, 10);
-    await sql`
-      UPDATE users
-      SET password_hash = ${passwordHash}, session_version = session_version + 1,
-          failed_login_count = 0, locked_until = NULL
-      WHERE id = ${user.id}
-    `;
+    await sql.begin(async (tx) => {
+      await tx`
+        UPDATE users
+        SET password_hash = ${passwordHash}, session_version = session_version + 1,
+            failed_login_count = 0, locked_until = NULL
+        WHERE id = ${user.id}
+      `;
+      await recordAudit(tx, req.headers, user, { action: 'password_change' });
+    });
     return NextResponse.json({ success: true });
   } catch (err) {
     return toErrorResponse(err, '[PUT /api/account/password]');

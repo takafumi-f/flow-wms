@@ -3,7 +3,9 @@ import NextAuth from 'next-auth';
 import type { SessionUser } from '@/types';
 import '../../lib/auth'; // `@/lib/auth` は偽物に置き換わるため、本物を相対パスで読み込む
 import sql from '@/lib/db';
-import { addUser, addWarehouse, createTenant, find, type Tenant } from './helpers/data';
+import {
+  addUser, addWarehouse, createTenant, find, getAuditLogs, type Tenant,
+} from './helpers/data';
 import { muteErrorLog } from './helpers/request';
 
 // NextAuth に渡している設定を取り出し、このアプリで書いた処理だけを確認する
@@ -13,15 +15,23 @@ jest.mock('next-auth/providers/credentials', () => ({
 }));
 
 interface AuthConfig {
-  providers: [{ authorize(credentials: Record<string, string>): Promise<SessionUser | null> }];
+  providers: [{
+    authorize(credentials: Record<string, string>, request: Request): Promise<SessionUser | null>;
+  }];
   callbacks: {
     jwt(args: { token: object; user?: SessionUser }): Promise<object | null>;
     session(args: { session: { user: object }; token: object }): Promise<{ user: object }>;
   };
+  events: { signOut(message: { token: object | null }): Promise<void> };
 }
 
 const [[config]] = (NextAuth as unknown as jest.Mock<object, [AuthConfig]>).mock.calls;
-const { authorize } = config.providers[0];
+const IP = '192.0.2.20'; // ほかのテストでは使わない値
+const headers = new Headers({ 'x-forwarded-for': IP });
+const authorize = (credentials: Record<string, string>) => (
+  config.providers[0].authorize(credentials, new Request('http://localhost/', { headers }))
+);
+jest.mock('next/headers', () => ({ headers: async () => headers }));
 
 const password = 'correct-1!';
 let tenant: Tenant;
@@ -151,6 +161,38 @@ describe('ログイン失敗のロック', () => {
     });
     await fail(5);
     expect(await authorize({ email: other.email, password })).toEqual(other);
+  });
+});
+
+describe('監査ログ', () => {
+  const summaries = async () => (await getAuditLogs(tenant.id)).map((l) => [l.action, l.after]);
+
+  it('[A-AUT-17] ログイン・失敗・ログアウトを、操作した人とIPアドレスとともに記録する', async () => {
+    await authorize({ email: user.email, password: 'wrong-1!' });
+    await authorize({ email: user.email, password });
+    const token = await config.callbacks.jwt({ token: { name: user.name }, user });
+    await config.events.signOut({ token });
+    expect(await summaries()).toEqual([
+      ['login_failed', { reason: 'wrong_password' }], ['login', null], ['logout', null],
+    ]);
+    for (const log of await getAuditLogs(tenant.id)) {
+      expect(log).toMatchObject({ userId: user.id, userName: user.name, ip: IP });
+    }
+  });
+
+  it('[A-AUT-18] 無効なユーザーのログインは、正しいパスワードでも失敗として記録する', async () => {
+    await sql`UPDATE users SET is_active = false WHERE id = ${user.id}`;
+    expect(await authorize({ email: user.email, password })).toBeNull();
+    expect(await summaries()).toEqual([['login_failed', { reason: 'inactive' }]]);
+  });
+
+  it('[A-AUT-19] 登録のないメールアドレスと、ロック中の試行は記録しない', async () => {
+    const count = async () => (await sql`SELECT COUNT(*)::int AS cnt FROM audit_logs WHERE ip_address = ${IP}`)[0].cnt;
+    const before = await count();
+    await authorize({ email: 'unknown@example.com', password });
+    expect(await count()).toBe(before);
+    for (let i = 0; i < 8; i++) await authorize({ email: user.email, password: 'wrong-1!' });
+    expect(await summaries()).toHaveLength(5);
   });
 });
 

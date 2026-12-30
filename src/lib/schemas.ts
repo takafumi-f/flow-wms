@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { AUDIT_ACTION_LABELS, AUDIT_TARGET_LABELS } from '@/lib/utils/audit';
+import type { AuditAction, AuditTargetType } from '@/lib/utils/audit';
 
 // z.uuid() は版の番号まで確認するため、デモデータの倉庫IDなどを受け付けない
 const Id = z.guid();
@@ -239,3 +241,19 @@ export const InventoryQuerySchema = PaginationSchema.extend({
   // z.coerce.boolean() は文字列の 'false' も true にするため使わない
   lowStockOnly: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
 });
+
+// ============================================================
+// 監査ログ
+// ============================================================
+
+export const AuditLogQuerySchema = z.object({
+  dateFrom: DateString,
+  dateTo: DateString,
+  userId: Id.optional(),
+  targetType: z.enum(Object.keys(AUDIT_TARGET_LABELS) as AuditTargetType[]).optional(),
+  action: z.enum(Object.keys(AUDIT_ACTION_LABELS) as AuditAction[]).optional(),
+  q: z.string().trim().max(255).optional(),
+  page: z.coerce.number().int().min(1).max(100_000).default(1),
+});
+
+export type AuditLogQuery = z.infer<typeof AuditLogQuerySchema>;

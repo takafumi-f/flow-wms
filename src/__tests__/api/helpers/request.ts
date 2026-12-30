@@ -13,6 +13,7 @@ interface CallOptions {
   id?: string;
   query?: Record<string, string>;
   body?: unknown;
+  headers?: Record<string, string>;
 }
 
 // APIを呼び出し、状態コードとJSONの本文を返す
@@ -26,10 +27,10 @@ export async function call(
 
 export function callRaw(
   handler: Handler,
-  { id = '', query = {}, body }: CallOptions = {},
+  { id = '', query = {}, body, headers = {} }: CallOptions = {},
 ): Promise<Response> {
   const url = `http://localhost/?${new URLSearchParams(query)}`;
-  const init = body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) };
+  const init = body === undefined ? { headers } : { method: 'POST', body: JSON.stringify(body), headers };
   return handler(new NextRequest(url, init), { params: Promise.resolve({ id }) });
 }
 

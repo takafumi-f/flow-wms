@@ -19,8 +19,3 @@ export async function startLoginAttempt(userId: string): Promise<boolean> {
   `;
   return rows.length > 0;
 }
-
-// パスワードが正しかったとき、失敗の回数を0に戻す
-export async function clearLoginFailures(userId: string): Promise<void> {
-  await sql`UPDATE users SET failed_login_count = 0, locked_until = NULL WHERE id = ${userId}`;
-}

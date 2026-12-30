@@ -2,11 +2,12 @@ import { NextRequest, NextResponse } from 'next/server';
 import {
   requireWarehouseRole, isSessionUser, BusinessError, toErrorResponse,
 } from '@/lib/api-helpers';
+import { recordAudit } from '@/lib/audit';
 import sql from '@/lib/db';
 
 // 在庫を変更せずに、棚卸を中止する
 export async function POST(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
   const user = await requireWarehouseRole('manager');
@@ -17,7 +18,7 @@ export async function POST(
   try {
     await sql.begin(async (tx) => {
       const [stocktake] = await tx`
-        SELECT status FROM stocktakes
+        SELECT status, name FROM stocktakes
         WHERE id = ${id} AND warehouse_id = ${user.warehouseId}
         FOR UPDATE
       `;
@@ -26,6 +27,9 @@ export async function POST(
         throw new BusinessError('この棚卸は実施中ではありません', 409);
       }
       await tx`UPDATE stocktakes SET status = 'cancelled', updated_at = NOW() WHERE id = ${id}`;
+      await recordAudit(tx, req.headers, user, {
+        action: 'cancel', targetType: 'stocktake', targetId: id, targetLabel: stocktake.name,
+      });
     });
     return NextResponse.json({ success: true });
   } catch (err) {

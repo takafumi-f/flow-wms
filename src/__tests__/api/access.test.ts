@@ -117,15 +117,27 @@ it.each(titled(APIS.filter((a) => (
   expect(res.body).toMatchObject({ data: [], total: 0 });
 });
 
-it('[A-ACL-06] すべてのAPIを、上の確認の対象にしている', () => {
+// api/ の下のAPIと、その処理を書いたファイルの内容。ログインそのもの（A-AUT）は含めない
+function readApis() {
   const root = path.join(process.cwd(), 'src/app');
-  const names = readdirSync(root, { recursive: true, encoding: 'utf8' })
+  return readdirSync(root, { recursive: true, encoding: 'utf8' })
     .filter((file) => file.startsWith('api/') && file.endsWith('/route.ts'))
-    .filter((file) => !file.startsWith('api/auth/')) // ログインそのもの（A-AUT）
+    .filter((file) => !file.startsWith('api/auth/'))
     .flatMap((file) => {
       const source = readFileSync(path.join(root, file), 'utf8');
       const methods = [...source.matchAll(/export async function (GET|POST|PUT|PATCH|DELETE)/g)];
-      return methods.map(([, method]) => `${method} /${path.dirname(file)}`);
+      return methods.map(([, method]) => ({ name: `${method} /${path.dirname(file)}`, method, source }));
     });
+}
+
+it('[A-ACL-06] すべてのAPIを、上の確認の対象にしている', () => {
+  const names = readApis().map((a) => a.name);
   expect(names.sort()).toEqual([...APIS.map((a) => a.name), ...PUBLIC_APIS].sort());
+});
+
+it('[A-ACL-07] データを変えるすべてのAPIが、監査ログを記録する', () => {
+  const unrecorded = readApis()
+    .filter((a) => a.method !== 'GET' && !a.source.includes('await recordAudit('))
+    .map((a) => a.name);
+  expect(unrecorded).toEqual([]);
 });

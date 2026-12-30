@@ -2,7 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import {
   requireSession, requireWarehouseRole, isSessionUser, apiError, BusinessError, toErrorResponse,
 } from '@/lib/api-helpers';
+import { recordAudit } from '@/lib/audit';
 import { returnPickedStock } from '@/lib/shipping';
+import { getChanges } from '@/lib/utils/audit';
 import { hasRole } from '@/lib/utils/role';
 import { isUuid } from '@/lib/utils/uuid';
 import sql from '@/lib/db';
@@ -68,7 +70,7 @@ export async function PUT(
       `;
       // 確定の処理と同時に行われても、確定後の状態を変えないように行を押さえる
       const [order] = await tx`
-        SELECT status FROM shipping_orders
+        SELECT * FROM shipping_orders
         WHERE id = ${id} AND warehouse_id = ${user.warehouseId}
         FOR UPDATE
       `;
@@ -92,6 +94,11 @@ export async function PUT(
         WHERE id = ${id}
         RETURNING *
       `;
+      await recordAudit(tx, req.headers, user, {
+        action: body.status ? 'cancel' : 'update',
+        targetType: 'shipping_order', targetId: id, targetLabel: row.order_number,
+        ...getChanges(order, row),
+      });
       return row;
     });
     return NextResponse.json(updated);
