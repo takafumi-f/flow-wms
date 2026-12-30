@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { GET as list, POST as create } from '@/app/api/shipping/route';
 import { GET as detail, PUT as update } from '@/app/api/shipping/[id]/route';
+import { POST as ship } from '@/app/api/shipping/[id]/ship/route';
 import { loginAs } from './helpers/auth';
 import {
   addItem, addPartner, addShipping, countOrders, createTenant, find, type Tenant,
 } from './helpers/data';
-import { call, muteErrorLog } from './helpers/request';
+import { call, callAtOnce, muteErrorLog } from './helpers/request';
 
 let tenant: Tenant;
 let other: Tenant;
@@ -171,12 +172,27 @@ describe('出荷指示の詳細と更新', () => {
     expect(await statusOf(id)).toBe('packed');
   });
 
-  it.failing('[A-SHP-11] 出荷済みの出荷指示は、状態を変えられない', async () => {
-    const { id } = await addShipping(tenant, [], { status: 'shipped' });
-    for (const status of ['cancelled', 'pending']) {
-      expect((await call(update, { id, body: { status } })).status).toBeGreaterThanOrEqual(400);
-      expect(await statusOf(id)).toBe('shipped');
+  it('[A-SHP-11] 出荷済み・キャンセル済みの出荷指示は、状態を変えられない', async () => {
+    for (const [from, to] of [['shipped', 'cancelled'], ['shipped', 'pending'], ['cancelled', 'pending']]) {
+      const { id } = await addShipping(tenant, [], { status: from });
+      expect((await call(update, { id, body: { status: to } })).status).toBe(422);
+      expect(await statusOf(id)).toBe(from);
+      expect((await call(update, { id, body: { trackingNumber: 'T-2' } })).body)
+        .toMatchObject({ status: from, tracking_number: 'T-2' });
     }
+  });
+
+  it('[A-SHP-17] 出荷確定と同時に行ったキャンセルは受け付けない', async () => {
+    const { id, lineIds: [lineId] } = await addShipping(tenant, [
+      { item_id: itemId, ordered_qty: 10, picked_qty: 10, status: 'completed' },
+    ], { status: 'packed' });
+    const statuses = await callAtOnce(
+      { table: 'shipping_orders', id },
+      () => call(ship, { id, body: { lines: [{ lineId, inspectedQty: 10 }] } }),
+      () => call(update, { id, body: { status: 'cancelled' } }),
+    );
+    expect(statuses).toEqual([200, 422]);
+    expect(await statusOf(id)).toBe('shipped');
   });
 
   it.failing('[A-SHP-14] 形式の違うIDは、見つからないものとして扱う', async () => {
