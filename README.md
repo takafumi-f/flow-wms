@@ -39,7 +39,7 @@ Amazon/楽天/Shopifyとの自動連携と、ヤマト/佐川/ゆうパック送
 
 ### 技術スタック
 
-- **フレームワーク**: Next.js 15 (App Router)
+- **フレームワーク**: Next.js 16 (App Router)
 - **言語**: TypeScript
 - **データベース**: PostgreSQL
 - **スタイリング**: Tailwind CSS

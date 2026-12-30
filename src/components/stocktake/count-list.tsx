@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -28,13 +28,17 @@ export function CountList({
 }: CountListProps) {
   const router = useRouter();
   const [lines, setLines] = useState(initialLines);
+  const [loadedLines, setLoadedLines] = useState(initialLines);
   const [keyword, setKeyword] = useState('');
   const [isUncountedOnly, setIsUncountedOnly] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
 
   // 画面の再取得で、他の人が記録した内容を反映する
-  useEffect(() => setLines(initialLines), [initialLines]);
+  if (initialLines !== loadedLines) {
+    setLoadedLines(initialLines);
+    setLines(initialLines);
+  }
 
   const locationCode = keyword.trim().toLowerCase();
   const filtered = lines.filter(
