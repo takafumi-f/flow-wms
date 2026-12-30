@@ -1231,54 +1231,26 @@ Authorization: Bearer <JWT_TOKEN>
 ### API-023: アラート一覧取得
 
 - **メソッド:** GET
-- **パス:** `/api/inventory/alerts`
-- **説明:** 安全在庫割れ・期限接近などのアラート一覧を取得する。
-- **認証:** 必要（viewer 以上）
-- **リクエスト Query:** `type`（任意: `BELOW_SAFETY_STOCK` / `EXPIRY_SOON`）、`page`（任意）
-- **レスポンス（成功 200）:**
+- **パス:** `/api/alerts`
+- **説明:** 在庫差異・期限・作業効率低下のアラートを、重要度の高い順に取得する。判定は SC-044 のとおり。
+- **認証:** 必要（viewer 以上）。`low_efficiency` は manager 以上にだけ返す
+- **レスポンス（成功 200）:** `target` は商品コードまたは作業者名
 
 ```json
-{
-  "data": [
-    {
-      "id": "alert_01KKK",
-      "type": "BELOW_SAFETY_STOCK",
-      "severity": "warning",
-      "item": {
-        "id": "item_03GHI",
-        "code": "ITM-003",
-        "name": "商品C"
-      },
-      "current_quantity": 45,
-      "safety_stock": 100,
-      "shortage": 55,
-      "created_at": "2026-06-24T08:00:00Z",
-      "acknowledged": false
-    },
-    {
-      "id": "alert_02LLL",
-      "type": "EXPIRY_SOON",
-      "severity": "critical",
-      "item": {
-        "id": "item_04JKL",
-        "code": "ITM-004",
-        "name": "商品D"
-      },
-      "lot_number": "LOT-2026-000",
-      "expiry_date": "2026-06-30",
-      "days_until_expiry": 6,
-      "quantity": 200,
-      "created_at": "2026-06-24T08:00:00Z",
-      "acknowledged": false
-    }
-  ],
-  "meta": {
-    "total": 8,
-    "page": 1,
-    "per_page": 20,
-    "total_pages": 1
+[
+  {
+    "type": "expiry",
+    "severity": "critical",
+    "target": "ITM004",
+    "message": "商品D [LOT-2026-000]: 賞味期限 期限切れ"
+  },
+  {
+    "type": "low_efficiency",
+    "severity": "warning",
+    "target": "山田 太郎",
+    "message": "作業効率 25.0% 低下（現在: 9/h, 基準: 12/h）"
   }
-}
+]
 ```
 
 ---
@@ -1823,7 +1795,7 @@ Authorization: Bearer <JWT_TOKEN>
 | API-020 | POST | `/api/inventory/move` | 在庫移動 | operator 以上 |
 | API-021 | POST | `/api/inventory/adjust` | 在庫調整 | manager 以上 |
 | API-022 | GET | `/api/inventory/transactions` | 在庫トランザクション履歴取得 | viewer 以上 |
-| API-023 | GET | `/api/inventory/alerts` | アラート一覧取得 | viewer 以上 |
+| API-023 | GET | `/api/alerts` | アラート一覧取得 | viewer 以上 |
 | API-024 | GET | `/api/locations` | ロケーション一覧取得（後続） | viewer 以上 |
 | API-025 | POST | `/api/locations` | ロケーション登録 | manager 以上 |
 | API-026 | GET | `/api/locations/[id]` | ロケーション詳細取得（後続） | viewer 以上 |
