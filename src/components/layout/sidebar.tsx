@@ -18,7 +18,7 @@ const navItems: NavItem[] = [
   { href: '/inventory', label: '在庫管理', icon: '🗄️' },
   { href: '/inventory/lots', label: 'ロット管理', icon: '🏷️' },
   { href: '/alerts', label: 'アラート', icon: '🔔' },
-  { href: '/handy', label: 'ハンディ端末', icon: '📱' },
+  { href: '/handy', label: 'ハンディ端末', icon: '📱', roles: ['admin', 'manager', 'operator'] },
   { href: '/portal', label: 'クライアントポータル', icon: '🌐' },
   { href: '/location', label: 'ロケーション管理', icon: '🗂️', roles: ['admin', 'manager'] },
   { href: '/master/items', label: '商品マスタ', icon: '📋', roles: ['admin', 'manager'] },
