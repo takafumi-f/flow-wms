@@ -43,7 +43,7 @@ Amazon/楽天/Shopifyとの自動連携と、ヤマト/佐川/ゆうパック送
 - **言語**: TypeScript
 - **データベース**: PostgreSQL
 - **スタイリング**: Tailwind CSS
-- **ORM**: Prisma（予定）
+- **DB接続**: postgres（SQLを直接書く。ORMは使わない）
 - **コンテナ**: Docker / Docker Compose
 
 ---
@@ -73,11 +73,11 @@ wms/
 
 ---
 
-## セットアップ（将来の実装時用テンプレート）
+## セットアップ
 
 ### 1. 前提条件
 
-- Node.js 20 以上
+- Node.js 22 以上
 - Docker / Docker Compose
 - Git
 
@@ -122,7 +122,18 @@ npm run dev
 | `npm run test:api` | API のテストだけを実行（Docker が必要） |
 | `npm run typecheck` | TypeScript の型チェックのみ実行 |
 | `npm run lint` | ESLint によるコード品質チェック |
-| `npm run format` | Prettier によるコード整形 |
+
+## 自動テスト
+
+プルリクエストを作成・更新したときと、main に反映されたときに、GitHub 上で次の3つが自動で動きます（[ci.yml](./.github/workflows/ci.yml)）。
+
+| 名前 | 内容 |
+|------|------|
+| コードの確認と部品のテスト | ESLint、型チェック、部品のテスト、使用ライブラリの脆弱性の確認 |
+| APIのテスト | テスト用の PostgreSQL を起動し、全 API のテストを実行 |
+| 本番用のビルド | 本番用のビルドができることを確認 |
+
+結果はプルリクエストの画面の下のほうに表示されます。1つでも失敗していたら、マージせずに内容を確認してください。
 
 ---
 
