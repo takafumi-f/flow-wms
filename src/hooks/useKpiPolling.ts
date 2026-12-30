@@ -18,18 +18,18 @@ export function useKpiPolling(intervalMs = DEFAULT_INTERVAL_MS): UseKpiPollingRe
   const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const fetchKpi = useCallback(async () => {
-    try {
-      const res = await globalThis.fetch('/api/kpi');
-      if (!res.ok) return;
-      const json: KpiData = await res.json();
-      setData(json);
-      setLastUpdatedAt(new Date());
-    } catch {
-      // silent fail — retry on next poll
-    } finally {
-      setLoading(false);
-    }
+  const fetchKpi = useCallback(() => {
+    globalThis.fetch('/api/kpi')
+      .then(async (res) => {
+        if (!res.ok) return;
+        const json: KpiData = await res.json();
+        setData(json);
+        setLastUpdatedAt(new Date());
+      })
+      .catch(() => {
+        // silent fail — retry on next poll
+      })
+      .finally(() => setLoading(false));
   }, []);
 
   useEffect(() => {

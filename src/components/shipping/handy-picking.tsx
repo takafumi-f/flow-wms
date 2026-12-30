@@ -53,14 +53,20 @@ export function HandyPicking({ orderId, initialLines }: HandyPickingProps) {
   const maxQuantity = target ? Math.min(remaining, target.availableQty) : 0;
 
   // 明細が変わったとき、同じ明細の残りを続けるとき、再読み込みのときに、案内する在庫を取り直す
-  useEffect(() => {
-    if (!lineId) return;
-    const controller = new AbortController();
+  const guideKey = `${lineId}/${remaining}/${reloadCount}`;
+  const [currentGuideKey, setCurrentGuideKey] = useState(guideKey);
+  if (guideKey !== currentGuideKey) {
+    setCurrentGuideKey(guideKey);
     setCandidates(null);
     setPicked(null);
     setStep('location');
     setCode('');
     setWarning('');
+  }
+
+  useEffect(() => {
+    if (!lineId) return;
+    const controller = new AbortController();
     fetch(`/api/shipping/${orderId}/picking?lineId=${lineId}`, { signal: controller.signal })
       .then(async (res) => {
         if (!res.ok) throw new Error();
