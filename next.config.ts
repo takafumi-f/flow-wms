@@ -18,7 +18,7 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   headers: async () => [{ source: '/:path*', headers: securityHeaders }],
-  serverExternalPackages: ['postgres'],
+  serverExternalPackages: ['postgres', 'pdfkit'],
   // next dev が AI ツール向けの指示書（AGENTS.md）を自動で作らないようにする
   agentRules: false,
   experimental: { agentUpgrade: false },

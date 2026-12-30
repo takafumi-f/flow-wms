@@ -103,6 +103,12 @@ export default async function ShippingDetailPage({
         <div className="flex items-center gap-3">
           <ShippingStatusBadge status={order.status} />
           {canOperate && ['pending', 'picking'].includes(order.status) && (
+            <PdfLink href={`/api/shipping/${id}/picking-list`}>ピッキングリスト</PdfLink>
+          )}
+          {['packed', 'shipped'].includes(order.status) && (
+            <PdfLink href={`/api/shipping/${id}/delivery-note`}>納品書</PdfLink>
+          )}
+          {canOperate && ['pending', 'picking'].includes(order.status) && (
             <Link href={`/shipping/${id}/picking`}>
               <Button size="sm">ピッキングを開始</Button>
             </Link>
@@ -205,5 +211,18 @@ export default async function ShippingDetailPage({
         </Table>
       </Card>
     </div>
+  );
+}
+
+function PdfLink({ href, children }: { href: string; children: string }) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener"
+      className="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-900 hover:bg-gray-50"
+    >
+      {children}
+    </a>
   );
 }

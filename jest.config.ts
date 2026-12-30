@@ -25,6 +25,7 @@ const config: Config = {
       moduleNameMapper: {
         // ログイン状態だけは偽物に置き換える
         '^@/lib/auth$': '<rootDir>/src/__tests__/api/helpers/auth.ts',
+        '^pdfkit$': '<rootDir>/src/__tests__/api/helpers/pdfkit.ts',
         ...common.moduleNameMapper,
       },
     },
