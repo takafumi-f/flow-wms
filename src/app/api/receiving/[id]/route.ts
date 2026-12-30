@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireSession, isSessionUser, apiError } from '@/lib/api-helpers';
+import { requireSession, requireWarehouseRole, isSessionUser, apiError } from '@/lib/api-helpers';
 import sql from '@/lib/db';
 
 export async function GET(
@@ -38,14 +38,15 @@ export async function PUT(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const user = await requireSession();
+  const user = await requireWarehouseRole('operator');
   if (!isSessionUser(user)) return user;
 
   const { id } = await params;
   const body = await req.json().catch(() => null);
   if (!body) return apiError('Invalid body', 400);
 
-  const allowedStatuses = ['pending', 'in_progress', 'completed', 'cancelled'];
+  // 入荷完了は在庫の登録を伴うため、検品（inspect）と入荷完了（complete）のAPIだけで行う
+  const allowedStatuses = ['pending', 'in_progress', 'cancelled'];
   if (body.status && !allowedStatuses.includes(body.status)) {
     return apiError('Invalid status', 400);
   }
@@ -55,7 +56,7 @@ export async function PUT(
     SET status = COALESCE(${body.status ?? null}, status),
         note = COALESCE(${body.note ?? null}, note)
     WHERE id = ${id}
-      AND warehouse_id = ${user.warehouseId!}
+      AND warehouse_id = ${user.warehouseId}
     RETURNING *
   `;
 

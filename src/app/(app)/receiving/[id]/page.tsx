@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { auth } from '@/lib/auth';
+import { hasRole } from '@/lib/utils/role';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Table, Thead, Tbody, Tr, Th, Td } from '@/components/ui/table';
@@ -29,12 +30,13 @@ async function getOrder(id: string, warehouseId: string) {
   if (!order) return null;
 
   const lines = await sql`
-    SELECT rol.*, i.code AS item_code, i.name AS item_name, i.unit, l.code AS location_code
+    SELECT rol.*, i.code AS item_code, i.name AS item_name, i.unit, l.code AS location_code,
+           to_char(rol.expiry_date, 'YYYY-MM-DD') AS expiry_label
     FROM receiving_order_lines rol
     JOIN items i ON i.id = rol.item_id
     LEFT JOIN locations l ON l.id = rol.location_id
     WHERE rol.receiving_order_id = ${id}
-    ORDER BY rol.created_at
+    ORDER BY rol.created_at, i.code, rol.id
   `;
 
   return { ...order, lines };
@@ -65,7 +67,7 @@ export default async function ReceivingDetailPage({
         </div>
         <div className="flex items-center gap-3">
           <ReceivingStatusBadge status={order.status} />
-          {['pending', 'in_progress'].includes(order.status) && (
+          {hasRole(session.user.role, 'operator') && ['pending', 'in_progress'].includes(order.status) && (
             <Link href={`/receiving/${id}/inspect`}>
               <Button size="sm">検品を開始</Button>
             </Link>
@@ -115,6 +117,7 @@ export default async function ReceivingDetailPage({
               <Th className="text-right">発注数</Th>
               <Th className="text-right">入荷数</Th>
               <Th>ロット番号</Th>
+              <Th>賞味期限</Th>
               <Th>格納ロケーション</Th>
             </Tr>
           </Thead>
@@ -130,6 +133,7 @@ export default async function ReceivingDetailPage({
                   </span>
                 </Td>
                 <Td className="font-mono text-xs">{(line.lot_number as string) ?? '-'}</Td>
+                <Td className="text-xs">{(line.expiry_label as string) ?? '-'}</Td>
                 <Td className="font-mono text-xs">{(line.location_code as string) ?? '未格納'}</Td>
               </Tr>
             ))}

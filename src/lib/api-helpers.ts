@@ -1,6 +1,9 @@
 import { auth } from '@/lib/auth';
 import { NextResponse } from 'next/server';
-import type { SessionUser } from '@/types';
+import { hasRole } from '@/lib/utils/role';
+import type { SessionUser, UserRole } from '@/types';
+
+export type WarehouseUser = SessionUser & { warehouseId: string };
 
 export async function requireSession(): Promise<SessionUser | NextResponse> {
   const session = await auth();
@@ -10,12 +13,52 @@ export async function requireSession(): Promise<SessionUser | NextResponse> {
   return session.user as SessionUser;
 }
 
+// 指定したロール以上のユーザーに限る
+export async function requireRole(minRole: UserRole): Promise<SessionUser | NextResponse> {
+  const user = await requireSession();
+  if (!isSessionUser(user)) return user;
+  if (!hasRole(user.role, minRole)) return apiError('この操作を行う権限がありません', 403);
+  return user;
+}
+
+// 倉庫のデータを扱うAPI用。担当倉庫が設定されたユーザーに限る
+export async function requireWarehouseRole(
+  minRole: UserRole,
+): Promise<WarehouseUser | NextResponse> {
+  const user = await requireRole(minRole);
+  if (!isSessionUser(user)) return user;
+  if (!user.warehouseId) return apiError('担当倉庫が設定されていません', 403);
+  return { ...user, warehouseId: user.warehouseId };
+}
+
 export function isSessionUser(val: unknown): val is SessionUser {
   return typeof val === 'object' && val !== null && 'tenantId' in val;
 }
 
 export function apiError(message: string, status = 500, details?: unknown): NextResponse {
   return NextResponse.json({ error: message, details }, { status });
+}
+
+// 業務上の理由で処理を中断するためのエラー。トランザクション内で投げるとロールバックされる
+export class BusinessError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
+
+// 例外をAPIのエラー応答に変換する。想定外のものはログに残し、内容は画面に出さない
+export function toErrorResponse(err: unknown, label: string): NextResponse {
+  if (err instanceof BusinessError) return apiError(err.message, err.status);
+
+  const code = (err as { code?: string } | null)?.code;
+  // IDの形式誤り
+  if (code === '22P02') return apiError('対象が見つかりません', 404);
+  // 同時更新による直列化失敗・デッドロック
+  if (code === '40001' || code === '40P01') {
+    return apiError('他の処理と同時に更新されました。もう一度お試しください', 409);
+  }
+  console.error(label, err);
+  return apiError('処理に失敗しました');
 }
 
 export function paginate<T>(

@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { auth } from '@/lib/auth';
+import { hasRole } from '@/lib/utils/role';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Table, Thead, Tbody, Tr, Th, Td } from '@/components/ui/table';
@@ -25,6 +26,7 @@ export default async function ReceivingPage() {
   if (!session?.user?.warehouseId) return null;
 
   const orders = await getReceivingOrders(session.user.warehouseId as string);
+  const canInspect = hasRole(session.user.role, 'operator');
 
   return (
     <div className="space-y-4">
@@ -73,9 +75,11 @@ export default async function ReceivingPage() {
                     {new Date(order.created_at as string).toLocaleDateString('ja-JP')}
                   </Td>
                   <Td>
-                    <Link href={`/receiving/${order.id}/inspect`}>
-                      <Button variant="ghost" size="sm">検品</Button>
-                    </Link>
+                    {canInspect && ['pending', 'in_progress'].includes(order.status as string) && (
+                      <Link href={`/receiving/${order.id}/inspect`}>
+                        <Button variant="ghost" size="sm">検品</Button>
+                      </Link>
+                    )}
                   </Td>
                 </Tr>
               ))

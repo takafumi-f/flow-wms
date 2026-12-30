@@ -1,5 +1,13 @@
 import { z } from 'zod';
 
+// 実在する日付（YYYY-MM-DD）
+const DateString = z.string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .refine((v) => {
+    const d = new Date(`${v}T00:00:00Z`);
+    return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(v);
+  });
+
 // ============================================================
 // 入荷予定
 // ============================================================
@@ -22,8 +30,9 @@ export const ReceivingOrderSchema = z.object({
 export const InspectSchema = z.object({
   lineId: z.string().uuid(),
   scannedQty: z.number().int().positive(),
-  locationId: z.string().uuid(),
-  lotNumber: z.string().max(100).nullable().optional(),
+  locationCode: z.string().trim().min(1).max(50),
+  lotNumber: z.string().trim().max(100).nullable().optional(),
+  expiryDate: DateString.nullable().optional(),
 });
 
 // ============================================================
