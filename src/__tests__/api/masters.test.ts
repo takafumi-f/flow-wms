@@ -82,6 +82,18 @@ describe('商品', () => {
     expect(page).toMatchObject({ total: 2, totalPages: 2 });
   });
 
+  it('[A-ITM-10] 商品と取引先の検索で、コードか名前が完全に一致するものを先頭にする', async () => {
+    for (const [add, handler] of [[addItem, listItems], [addPartner, listPartners]] as const) {
+      await add(tenant, { code: 'A10', name: 'りんごジュース' });
+      await add(tenant, { code: 'B1', name: 'みかん' });
+      await add(tenant, { code: 'B10', name: 'りんご' });
+      const search = async (q: string) => codes((await call(handler, { query: { q, limit: '2' } })).body);
+      expect(await search('b1')).toEqual(['B1', 'B10']);
+      expect(await search('りんご')).toEqual(['B10', 'A10']);
+      expect(await search('10')).toEqual(['A10', 'B10']);
+    }
+  });
+
   it('[A-ITM-09] 商品と取引先の一覧で、条件の誤りを拒否する', async () => {
     for (const query of [{ page: '0' }, { limit: '101' }] as Record<string, string>[]) {
       expect((await call(listItems, { query })).status).toBe(400);

@@ -1,36 +1,28 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Input, Select } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
+import { SearchSelect } from '@/components/ui/search-select';
 
-interface Item { id: string; code: string; name: string; unit: string; }
-interface Partner { id: string; code: string; name: string; }
-interface Line { itemId: string; orderedQty: number; }
+interface Line { key: number; itemId: string; orderedQty: number; }
 
 export function ShippingCreateForm() {
   const router = useRouter();
-  const [items, setItems] = useState<Item[]>([]);
-  const [partners, setPartners] = useState<Partner[]>([]);
+  const [customerId, setCustomerId] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [lines, setLines] = useState<Line[]>([{ itemId: '', orderedQty: 1 }]);
+  const [lines, setLines] = useState<Line[]>([{ key: 0, itemId: '', orderedQty: 1 }]);
+  const nextKey = useRef(1);
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    Promise.all([
-      fetch('/api/items?limit=100').then((r) => r.json()),
-      fetch('/api/partners?type=customer&limit=100').then((r) => r.json()),
-    ]).then(([itemsRes, partnersRes]) => {
-      setItems(itemsRes.data ?? []);
-      setPartners(partnersRes.data ?? []);
-    });
-  }, []);
-
-  const addLine = () => setLines((prev) => [...prev, { itemId: '', orderedQty: 1 }]);
+  const addLine = () => {
+    const key = nextKey.current++;
+    setLines((prev) => [...prev, { key, itemId: '', orderedQty: 1 }]);
+  };
   const removeLine = (i: number) => setLines((prev) => prev.filter((_, idx) => idx !== i));
-  const updateLine = (i: number, field: keyof Line, value: string | number) =>
+  const updateLine = (i: number, field: Exclude<keyof Line, 'key'>, value: string | number) =>
     setLines((prev) => prev.map((l, idx) => idx === i ? { ...l, [field]: value } : l));
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -40,7 +32,7 @@ export function ShippingCreateForm() {
 
     const payload = {
       orderNumber: form.get('orderNumber'),
-      customerId: form.get('customerId') || null,
+      customerId: customerId || null,
       pickingMethod: form.get('pickingMethod') || 'single',
       priority: Number(form.get('priority') || 5),
       requiredDate: form.get('requiredDate') || null,
@@ -73,16 +65,6 @@ export function ShippingCreateForm() {
     }
   }
 
-  const itemOptions = [
-    { value: '', label: '商品を選択' },
-    ...items.map((i) => ({ value: i.id, label: `${i.code} - ${i.name}` })),
-  ];
-
-  const partnerOptions = [
-    { value: '', label: '顧客を選択（任意）' },
-    ...partners.map((p) => ({ value: p.id, label: `${p.code} - ${p.name}` })),
-  ];
-
   return (
     <div className="max-w-2xl space-y-4">
       <h1 className="text-xl font-semibold text-gray-900">出荷指示登録</h1>
@@ -92,7 +74,13 @@ export function ShippingCreateForm() {
           <CardHeader><CardTitle>基本情報</CardTitle></CardHeader>
           <CardContent className="space-y-4">
             <Input label="出荷番号" name="orderNumber" required placeholder="SHP-2026-XXX" />
-            <Select label="顧客" name="customerId" options={partnerOptions} />
+            <SearchSelect
+              endpoint="/api/partners?type=customer"
+              label="顧客"
+              ariaLabel="顧客"
+              placeholder="コードか名前で検索（任意）"
+              onSelect={setCustomerId}
+            />
             <div className="grid grid-cols-2 gap-4">
               <Select
                 label="ピッキング方式"
@@ -139,13 +127,13 @@ export function ShippingCreateForm() {
           </CardHeader>
           <CardContent className="space-y-3">
             {lines.map((line, i) => (
-              <div key={i} className="flex gap-2 items-end">
+              <div key={line.key} className="flex gap-2 items-end">
                 <div className="flex-1">
-                  <Select
+                  <SearchSelect
+                    endpoint="/api/items"
                     label={i === 0 ? '商品' : undefined}
-                    options={itemOptions}
-                    value={line.itemId}
-                    onChange={(e) => updateLine(i, 'itemId', e.target.value)}
+                    ariaLabel={`${i + 1}行目の商品`}
+                    onSelect={(itemId) => updateLine(i, 'itemId', itemId)}
                   />
                 </div>
                 <div className="w-24">
