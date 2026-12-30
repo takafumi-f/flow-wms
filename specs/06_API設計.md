@@ -1134,6 +1134,52 @@ Authorization: Bearer <JWT_TOKEN>
 
 ---
 
+### API-050: 棚卸の作成
+
+- **メソッド:** POST
+- **パス:** `/api/stocktakes`
+- **説明:** 対象ゾーンの在庫から棚卸明細を作成し、実施中（`in_progress`）で登録する。
+- **認証:** 必要（operator 以上）
+- **リクエスト Body:** `{ "zone": "A", "targetDate": "2026-06-24" }`（`zone` が null の場合は全ゾーン）
+- **レスポンス（成功 201）:** `{ "id": "...", "lineCount": 60 }`
+- **レスポンス（エラー）:** 400（形式誤り）、403（権限がない）、409（同じ棚を含む棚卸が実施中）、422（対象の在庫がない）
+
+---
+
+### API-051: 棚卸カウントの記録
+
+- **メソッド:** POST
+- **パス:** `/api/stocktakes/[id]/count`
+- **説明:** 実棚数を記録する。帳簿数を記録時点の在庫数に更新する。確定までは何度でも記録し直せる。
+- **認証:** 必要（operator 以上）
+- **リクエスト Body:** `{ "lineId": "...", "countedQty": 98 }`
+- **レスポンス（成功 200）:** `{ "systemQty": 100, "countedQty": 98, "difference": -2 }`
+- **レスポンス（エラー）:** 400（形式誤り）、403（権限がない）、404（明細がない）、409（実施中ではない）
+
+---
+
+### API-052: 棚卸の確定
+
+- **メソッド:** POST
+- **パス:** `/api/stocktakes/[id]/complete`
+- **説明:** 差異を在庫に反映し、在庫履歴（`adjust`、参照元 `stocktake`）を記録して完了にする。
+- **認証:** 必要（manager 以上）
+- **レスポンス（成功 200）:** `{ "success": true, "adjustedLines": 2 }`
+- **レスポンス（エラー）:** 403（権限がない）、404（対象がない）、409（実施中ではない）、422（未カウントの明細がある、不足を在庫に反映できない）
+
+---
+
+### API-053: 棚卸の中止
+
+- **メソッド:** POST
+- **パス:** `/api/stocktakes/[id]/cancel`
+- **説明:** 在庫を変更せずに棚卸を中止する。
+- **認証:** 必要（manager 以上）
+- **レスポンス（成功 200）:** `{ "success": true }`
+- **レスポンス（エラー）:** 403（権限がない）、404（対象がない）、409（実施中ではない）
+
+---
+
 ### API-022: 在庫トランザクション履歴取得
 
 - **メソッド:** GET
@@ -1775,5 +1821,9 @@ Authorization: Bearer <JWT_TOKEN>
 | API-047 | GET | `/api/shipping/[id]/picking` | ピッキング候補の在庫一覧取得 | operator 以上 |
 | API-048 | POST | `/api/shipping/[id]/picking` | ピッキング実績登録 | operator 以上 |
 | API-049 | GET | `/api/inventory/detail` | 在庫明細の検索 | viewer 以上 |
+| API-050 | POST | `/api/stocktakes` | 棚卸の作成 | operator 以上 |
+| API-051 | POST | `/api/stocktakes/[id]/count` | 棚卸カウントの記録 | operator 以上 |
+| API-052 | POST | `/api/stocktakes/[id]/complete` | 棚卸の確定 | manager 以上 |
+| API-053 | POST | `/api/stocktakes/[id]/cancel` | 棚卸の中止 | manager 以上 |
 | WS-001 | WS | `ws://host/ws/dashboard` | ダッシュボードリアルタイム更新 | 全ロール |
 | WS-002 | WS | `ws://host/ws/picking/[taskId]` | ピッキング進捗リアルタイム更新 | operator 以上 |
