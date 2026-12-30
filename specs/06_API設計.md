@@ -388,111 +388,65 @@ Authorization: Bearer <JWT_TOKEN>
 
 ---
 
-### API-008: 入荷スキャン登録
+### API-008: 入荷検品登録
 
 - **メソッド:** POST
-- **パス:** `/api/receiving/orders/[id]/receive`
-- **説明:** バーコードスキャンによる入荷数量を登録する。ロット番号・賞味期限を記録する。
+- **パス:** `/api/receiving/[id]/inspect`
+- **説明:** 検品した数量を登録し、在庫へ格納する。在庫は「棚・商品・ロット・賞味期限」が同じものにまとめ、異なる場合は別の在庫として登録する。
 - **認証:** 必要（operator 以上）
 - **リクエスト Body:**
 
 ```json
 {
-  "session_id": "rs_01BBB",
-  "barcode": "4901234567890",
-  "quantity": 10,
-  "lot_number": "LOT-2026-001",
-  "expiry_date": "2027-03-31",
-  "location_id": "loc_01ZONE_A_01"
+  "lineId": "c2b1a7de-6a0f-4f0b-8f5e-7d1f9f6f3b21",
+  "scannedQty": 10,
+  "locationCode": "A-01-01-1",
+  "lotNumber": "LOT-2026-001",
+  "expiryDate": "2027-03-31"
 }
 ```
 
-- **レスポンス（成功 200）:**
+| フィールド | 必須 | 説明 |
+|-----------|:----:|------|
+| `lineId` | ○ | 入荷明細ID |
+| `scannedQty` | ○ | 今回の検品数（1以上の整数） |
+| `locationCode` | ○ | 格納先の棚コード |
+| `lotNumber` | ロット管理品のみ | ロット番号 |
+| `expiryDate` | 期限管理品のみ | 賞味期限（YYYY-MM-DD） |
+
+- **レスポンス（成功 200）:** `receivedQty` は明細の累計検品数、`orderStatus` は更新後の入荷ステータス
 
 ```json
-{
-  "receipt_line_id": "rl_01CCC",
-  "item": {
-    "id": "item_01XYZ",
-    "code": "ITM-001",
-    "name": "商品A"
-  },
-  "quantity": 10,
-  "lot_number": "LOT-2026-001",
-  "expiry_date": "2027-03-31",
-  "location": {
-    "id": "loc_01ZONE_A_01",
-    "code": "A-01-01"
-  },
-  "received_at": "2026-06-24T10:05:00Z",
-  "order_line": {
-    "id": "pol_01AAA",
-    "ordered_quantity": 50,
-    "total_received_quantity": 30
-  }
-}
+{ "success": true, "receivedQty": 30, "orderStatus": "in_progress" }
 ```
 
-- **レスポンス（エラー 404）:**
+- **レスポンス（エラー）:**
 
-```json
-{
-  "error": "バーコードに対応する品目が見つかりません",
-  "code": "ITEM_NOT_FOUND",
-  "details": { "barcode": "4901234567890" }
-}
-```
-
-- **備考:** バーコードは GS1-128 / QR コードに対応。在庫テーブルへの即時反映はトランザクション内で実行する。
+| ステータス | 条件 |
+|-----------|------|
+| 400 | 入力内容の形式誤り |
+| 403 | 権限がない |
+| 404 | 入荷明細がない |
+| 409 | 完了・キャンセル済みの入荷予定 |
+| 422 | 残数の超過、棚が存在しない・無効、ロットまたは賞味期限の未入力 |
 
 ---
 
-### API-009: 入荷完了
+### API-009: 入荷完了（不足あり）
 
 - **メソッド:** POST
-- **パス:** `/api/receiving/orders/[id]/complete`
-- **説明:** 入荷作業を完了する。ステータスを `completed` に変更し、在庫を確定する。
+- **パス:** `/api/receiving/[id]/complete`
+- **説明:** 残数がある入荷予定を、不足のまま `completed` に変更する。全商品が予定数に達した場合は、API-008 が自動で完了にするため呼び出し不要。
 - **認証:** 必要（operator 以上）
-- **リクエスト Body:**
-
-```json
-{
-  "session_id": "rs_01BBB",
-  "force": false
-}
-```
-
+- **リクエスト Body:** なし
 - **レスポンス（成功 200）:**
 
 ```json
-{
-  "order_id": "po_01HXYZ001",
-  "status": "completed",
-  "received_at": "2026-06-24T11:30:00Z",
-  "summary": {
-    "total_lines": 2,
-    "completed_lines": 2,
-    "shortage_lines": 0,
-    "total_received_quantity": 80
-  }
-}
+{ "success": true, "shortageLines": 1 }
 ```
 
-- **レスポンス（エラー 422）:**
-
-```json
-{
-  "error": "未入荷の明細があります。強制完了する場合は force: true を指定してください",
-  "code": "INCOMPLETE_LINES",
-  "details": {
-    "shortage_lines": [
-      { "item_id": "item_02ABC", "ordered": 30, "received": 20 }
-    ]
-  }
-}
-```
-
-- **備考:** `force: true` の場合は短納入として記録し完了処理を実行する。
+- **レスポンス（エラー）:** 403（権限がない）、404（入荷予定がない）、409（完了・キャンセル済み）、422（1点も検品していない）
+- **備考:** API-006（入荷予定の更新）では `completed` に変更できない。
 
 ---
 
@@ -2125,8 +2079,8 @@ Authorization: Bearer <JWT_TOKEN>
 | API-005 | GET | `/api/receiving/orders/[id]` | 発注詳細取得 | operator 以上 |
 | API-006 | PUT | `/api/receiving/orders/[id]` | 発注更新 | operator 以上 |
 | API-007 | POST | `/api/receiving/orders/[id]/start` | 入荷開始 | operator 以上 |
-| API-008 | POST | `/api/receiving/orders/[id]/receive` | 入荷スキャン登録 | operator 以上 |
-| API-009 | POST | `/api/receiving/orders/[id]/complete` | 入荷完了 | operator 以上 |
+| API-008 | POST | `/api/receiving/[id]/inspect` | 入荷検品登録 | operator 以上 |
+| API-009 | POST | `/api/receiving/[id]/complete` | 入荷完了（不足あり） | operator 以上 |
 | API-010 | GET | `/api/shipping/orders` | 受注一覧取得 | operator 以上 |
 | API-011 | POST | `/api/shipping/orders` | 受注登録 | operator 以上 |
 | API-012 | GET | `/api/shipping/orders/[id]` | 受注詳細取得 | operator 以上 |
