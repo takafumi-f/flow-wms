@@ -69,7 +69,8 @@ describe('出荷指示の登録', () => {
 
   it('[A-SHP-04] 明細の1つでも登録に失敗したら、全体を取り消す', async () => {
     muteErrorLog();
-    const lines = [{ itemId, orderedQty: 1 }, { itemId: randomUUID(), orderedQty: 1 }];
+    // 2件目は、DBに保存できる上限を超える数量
+    const lines = [{ itemId, orderedQty: 1 }, { itemId, orderedQty: 2_147_483_648 }];
     const res = await call(create, { body: newOrder({ lines }) });
     expect(res.status).toBeGreaterThanOrEqual(400);
     expect(await countOrders('shipping_orders', tenant)).toBe(0);
@@ -81,11 +82,15 @@ describe('出荷指示の登録', () => {
     expect(res.status).toBe(400);
   });
 
-  it.failing('[A-SHP-13] 別の会社の商品・取引先は登録できない', async () => {
-    const item = await addItem(other);
-    const customer = await addPartner(other);
-    await call(create, { body: newOrder({ lines: [{ itemId: item.id, orderedQty: 1 }] }) });
-    await call(create, { body: newOrder({ orderNumber: 'SHP-2', customerId: customer.id }) });
+  it('[A-SHP-13] 別の会社の商品・取引先は登録できない', async () => {
+    const foreignItem = { itemId: (await addItem(other)).id, orderedQty: 1 };
+    const invalid = [
+      newOrder({ lines: [foreignItem] }),
+      newOrder({ lines: [{ itemId, orderedQty: 1 }, foreignItem] }),
+      newOrder({ lines: [{ itemId: randomUUID(), orderedQty: 1 }] }),
+      newOrder({ customerId: (await addPartner(other)).id }),
+    ];
+    for (const body of invalid) expect((await call(create, { body })).status).toBe(422);
     expect(await countOrders('shipping_orders', tenant)).toBe(0);
   });
 });

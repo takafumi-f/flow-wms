@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireSession, requireWarehouseRole, isSessionUser, apiError, paginate } from '@/lib/api-helpers';
+import {
+  requireSession, requireWarehouseRole, isSessionUser, apiError, isUniqueViolation, paginate,
+  toErrorResponse,
+} from '@/lib/api-helpers';
+import { assertOrderReferences } from '@/lib/orders';
 import { ShippingOrderSchema, ShippingQuerySchema } from '@/lib/schemas';
 import sql from '@/lib/db';
 
@@ -50,6 +54,10 @@ export async function POST(req: NextRequest) {
 
   try {
     const [order] = await sql.begin(async (tx) => {
+      await assertOrderReferences(tx, user.tenantId, {
+        itemIds: lines.map((l) => l.itemId), partnerId: customerId,
+      });
+
       const [so] = await tx`
         INSERT INTO shipping_orders (
           warehouse_id, order_number, customer_id, picking_method,
@@ -80,10 +88,9 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json(order, { status: 201 });
   } catch (err) {
-    if ((err as { code?: string }).code === '23505') {
+    if (isUniqueViolation(err)) {
       return apiError(`Order number '${orderNumber}' already exists`, 409);
     }
-    console.error('[POST /api/shipping]', err);
-    return apiError('Internal server error');
+    return toErrorResponse(err, '[POST /api/shipping]');
   }
 }
