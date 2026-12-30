@@ -219,5 +219,6 @@ export const ShippingQuerySchema = PaginationSchema.extend({
 export const InventoryQuerySchema = PaginationSchema.extend({
   itemCode: z.string().optional(),
   locationCode: z.string().optional(),
-  lowStockOnly: z.coerce.boolean().default(false),
+  // z.coerce.boolean() は文字列の 'false' も true にするため使わない
+  lowStockOnly: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
 });

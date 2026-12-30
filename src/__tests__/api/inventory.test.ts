@@ -57,7 +57,7 @@ describe('商品ごとの在庫一覧', () => {
       expect(await codes({ lowStockOnly: 'true' })).toEqual(['SAME']);
     });
 
-    it.failing('[A-INV-07] lowStockOnly=false なら絞り込まない', async () => {
+    it('[A-INV-07] lowStockOnly=false なら絞り込まない', async () => {
       expect(await codes({ lowStockOnly: 'false' })).toEqual(['ABOVE', 'NONE', 'SAME']);
     });
   });
@@ -84,7 +84,8 @@ describe('商品ごとの在庫一覧', () => {
   });
 
   it('[A-INV-06] 条件に誤りがあれば拒否する', async () => {
-    for (const query of [{ page: '0' }, { limit: '101' }] as Record<string, string>[]) {
+    const invalid: Record<string, string>[] = [{ page: '0' }, { limit: '101' }, { lowStockOnly: 'x' }];
+    for (const query of invalid) {
       expect((await call(list, { query })).status).toBe(400);
     }
   });
