@@ -46,6 +46,11 @@ export class BusinessError extends Error {
   }
 }
 
+// 一意制約の違反（コードの重複など）
+export function isUniqueViolation(err: unknown): boolean {
+  return (err as { code?: string } | null)?.code === '23505';
+}
+
 // 例外をAPIのエラー応答に変換する。想定外のものはログに残し、内容は画面に出さない
 export function toErrorResponse(err: unknown, label: string): NextResponse {
   if (err instanceof BusinessError) return apiError(err.message, err.status);

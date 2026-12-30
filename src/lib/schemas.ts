@@ -86,37 +86,99 @@ export const InventoryMoveSchema = z.object({
 });
 
 // ============================================================
+// マスタ共通
+// ============================================================
+
+const MAX_INT = 2_147_483_647; // PostgreSQL の INTEGER の上限
+
+const Code = (max: number) => z.string().trim().min(1).max(max);
+const OptionalText = (max: number) => z.string().trim().max(max).nullable().optional();
+const PositiveInt = z.number().int().positive().max(MAX_INT).nullable().optional();
+const NonNegativeInt = z.number().int().nonnegative().max(MAX_INT);
+
+// ============================================================
 // 商品マスタ
 // ============================================================
 
 export const ItemSchema = z.object({
-  code: z.string().min(1).max(100),
-  name: z.string().min(1).max(255),
-  nameKana: z.string().max(255).nullable().optional(),
-  category: z.string().max(100).nullable().optional(),
-  unit: z.string().max(50).default('個'),
-  weightG: z.number().int().positive().nullable().optional(),
-  barcode: z.string().max(100).nullable().optional(),
+  code: Code(100),
+  name: z.string().trim().min(1).max(255),
+  nameKana: OptionalText(255),
+  category: OptionalText(100),
+  unit: z.string().trim().min(1).max(50).default('個'),
+  weightG: PositiveInt,
+  barcode: OptionalText(100),
   lotManaged: z.boolean().default(false),
   expiryManaged: z.boolean().default(false),
-  reorderPoint: z.number().int().nonnegative().nullable().optional(),
-  reorderQty: z.number().int().positive().nullable().optional(),
-  unitPrice: z.number().int().nonnegative().default(0),
+  reorderPoint: NonNegativeInt.nullable().optional(),
+  reorderQty: PositiveInt,
+  unitPrice: NonNegativeInt.default(0),
 });
+
+// 更新時、コードは変更できない
+export const ItemUpdateSchema = ItemSchema.omit({ code: true }).extend({ isActive: z.boolean() });
 
 // ============================================================
 // 取引先マスタ
 // ============================================================
 
 export const PartnerSchema = z.object({
-  code: z.string().min(1).max(100),
-  name: z.string().min(1).max(255),
+  code: Code(100),
+  name: z.string().trim().min(1).max(255),
   type: z.enum(['supplier', 'customer', 'both']),
-  postalCode: z.string().max(10).nullable().optional(),
-  address: z.string().max(500).nullable().optional(),
-  tel: z.string().max(20).nullable().optional(),
-  email: z.string().email().nullable().optional(),
-  contactName: z.string().max(255).nullable().optional(),
+  postalCode: OptionalText(10),
+  address: OptionalText(500),
+  tel: OptionalText(20),
+  email: z.string().trim().max(255).email().nullable().optional(),
+  contactName: OptionalText(255),
+});
+
+export const PartnerUpdateSchema =
+  PartnerSchema.omit({ code: true }).extend({ isActive: z.boolean() });
+
+// ============================================================
+// ロケーション（棚）
+// ============================================================
+
+export const LocationSchema = z.object({
+  code: Code(50).regex(/^[A-Za-z0-9-]+$/, '棚コードは英数字とハイフンで入力してください'),
+  zone: z.string().trim().min(1).max(50),
+  aisle: OptionalText(10),
+  bay: OptionalText(10),
+  level: OptionalText(10),
+  locationType: z.enum(['picking', 'bulk', 'staging', 'receiving', 'shipping']),
+  capacityWeightG: PositiveInt,
+});
+
+export const LocationUpdateSchema =
+  LocationSchema.omit({ code: true }).extend({ isActive: z.boolean() });
+
+// ============================================================
+// ユーザー
+// ============================================================
+
+export const PasswordSchema = z.string()
+  .min(8, 'パスワードは8文字以上にしてください')
+  .regex(/[A-Za-z]/, 'パスワードに英字を含めてください')
+  .regex(/[0-9]/, 'パスワードに数字を含めてください')
+  .regex(/[^A-Za-z0-9\s]/, 'パスワードに記号を含めてください')
+  // bcrypt は72バイトを超えた部分を無視する
+  .refine(
+    (v) => new TextEncoder().encode(v).length <= 72,
+    'パスワードは72文字（72バイト）以内にしてください',
+  );
+
+export const UserSchema = z.object({
+  name: z.string().trim().min(1).max(255),
+  email: z.string().trim().max(255).email(),
+  password: PasswordSchema,
+  role: z.enum(['admin', 'manager', 'operator', 'viewer']),
+  warehouseId: z.string().uuid(),
+});
+
+export const UserUpdateSchema = UserSchema.omit({ email: true }).extend({
+  password: PasswordSchema.optional(),
+  isActive: z.boolean(),
 });
 
 // ============================================================

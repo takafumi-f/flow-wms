@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireSession, isSessionUser, apiError } from '@/lib/api-helpers';
+import { requireSession, requireWarehouseRole, isSessionUser, apiError } from '@/lib/api-helpers';
 import { PickingSchema } from '@/lib/schemas';
 import sql from '@/lib/db';
 import type { PickingCandidate } from '@/types';
@@ -52,7 +52,7 @@ export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const user = await requireSession();
+  const user = await requireWarehouseRole('operator');
   if (!isSessionUser(user)) return user;
 
   const { id: orderId } = await params;
@@ -71,7 +71,7 @@ export async function POST(
         JOIN shipping_orders so ON so.id = sol.shipping_order_id
         WHERE sol.id = ${lineId}
           AND sol.shipping_order_id = ${orderId}
-          AND so.warehouse_id = ${user.warehouseId!}
+          AND so.warehouse_id = ${user.warehouseId}
         FOR UPDATE
       `;
 
@@ -91,7 +91,7 @@ export async function POST(
                COALESCE(expiry_date < CURRENT_DATE, false) AS is_expired
         FROM inventory
         WHERE id = ${inventoryId}
-          AND warehouse_id = ${user.warehouseId!}
+          AND warehouse_id = ${user.warehouseId}
           AND item_id = ${line.item_id}
         FOR UPDATE
       `;
@@ -130,7 +130,7 @@ export async function POST(
           warehouse_id, item_id, location_id, transaction_type,
           quantity, lot_number, serial_number, reference_type, reference_id, user_id
         ) VALUES (
-          ${user.warehouseId!}, ${line.item_id}, ${inv.location_id},
+          ${user.warehouseId}, ${line.item_id}, ${inv.location_id},
           'ship', ${-pickedQty}, ${inv.lot_number}, ${inv.serial_number},
           'shipping_order', ${orderId}, ${user.id}
         )

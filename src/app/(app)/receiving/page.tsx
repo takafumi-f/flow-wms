@@ -26,15 +26,17 @@ export default async function ReceivingPage() {
   if (!session?.user?.warehouseId) return null;
 
   const orders = await getReceivingOrders(session.user.warehouseId as string);
-  const canInspect = hasRole(session.user.role, 'operator');
+  const canOperate = hasRole(session.user.role, 'operator');
 
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-semibold text-gray-900">入荷管理</h1>
-        <Link href="/receiving/new">
-          <Button size="sm">＋ 新規入荷予定登録</Button>
-        </Link>
+        {canOperate && (
+          <Link href="/receiving/new">
+            <Button size="sm">＋ 新規入荷予定登録</Button>
+          </Link>
+        )}
       </div>
 
       <Card>
@@ -75,7 +77,7 @@ export default async function ReceivingPage() {
                     {new Date(order.created_at as string).toLocaleDateString('ja-JP')}
                   </Td>
                   <Td>
-                    {canInspect && ['pending', 'in_progress'].includes(order.status as string) && (
+                    {canOperate && ['pending', 'in_progress'].includes(order.status as string) && (
                       <Link href={`/receiving/${order.id}/inspect`}>
                         <Button variant="ghost" size="sm">検品</Button>
                       </Link>

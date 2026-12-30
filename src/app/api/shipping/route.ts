@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireSession, isSessionUser, apiError, paginate } from '@/lib/api-helpers';
+import { requireSession, requireWarehouseRole, isSessionUser, apiError, paginate } from '@/lib/api-helpers';
 import { ShippingOrderSchema, ShippingQuerySchema } from '@/lib/schemas';
 import sql from '@/lib/db';
 
@@ -34,10 +34,9 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const user = await requireSession();
+  const user = await requireWarehouseRole('operator');
   if (!isSessionUser(user)) return user;
 
-  if (!user.warehouseId) return apiError('No warehouse assigned', 403);
 
   const body = await req.json().catch(() => null);
   const parsed = ShippingOrderSchema.safeParse(body);
@@ -58,7 +57,7 @@ export async function POST(req: NextRequest) {
           ship_to_name, ship_to_postal, ship_to_address, ship_to_tel,
           note, created_by
         ) VALUES (
-          ${user.warehouseId!}, ${orderNumber}, ${customerId ?? null},
+          ${user.warehouseId}, ${orderNumber}, ${customerId ?? null},
           ${pickingMethod}, ${priority}, ${requiredDate ?? null},
           ${shippingCarrier ?? null},
           ${shipToName ?? null}, ${shipToPostal ?? null},

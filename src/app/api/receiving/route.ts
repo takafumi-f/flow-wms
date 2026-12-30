@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireSession, isSessionUser, apiError, paginate } from '@/lib/api-helpers';
+import { requireSession, requireWarehouseRole, isSessionUser, apiError, paginate } from '@/lib/api-helpers';
 import { ReceivingOrderSchema, ReceivingQuerySchema } from '@/lib/schemas';
 import sql from '@/lib/db';
 
@@ -34,10 +34,9 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const user = await requireSession();
+  const user = await requireWarehouseRole('operator');
   if (!isSessionUser(user)) return user;
 
-  if (!user.warehouseId) return apiError('No warehouse assigned', 403);
 
   const body = await req.json().catch(() => null);
   const parsed = ReceivingOrderSchema.safeParse(body);
@@ -51,7 +50,7 @@ export async function POST(req: NextRequest) {
         INSERT INTO receiving_orders (
           warehouse_id, order_number, supplier_id, expected_date, note, created_by
         ) VALUES (
-          ${user.warehouseId!}, ${orderNumber},
+          ${user.warehouseId}, ${orderNumber},
           ${supplierId ?? null}, ${expectedDate ?? null},
           ${note ?? null}, ${user.id}
         )

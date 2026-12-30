@@ -2,18 +2,13 @@
 
 import { signOut } from 'next-auth/react';
 import { Button } from '@/components/ui/button';
+import { ROLE_LABELS } from '@/lib/utils/role';
+import type { UserRole } from '@/types';
 
 interface HeaderProps {
   userName: string;
-  role: string;
+  role: UserRole;
 }
-
-const roleLabel: Record<string, string> = {
-  admin: '管理者',
-  manager: 'マネージャー',
-  operator: 'オペレーター',
-  viewer: '閲覧者',
-};
 
 export function Header({ userName, role }: HeaderProps) {
   return (
@@ -22,7 +17,7 @@ export function Header({ userName, role }: HeaderProps) {
       <div className="flex items-center gap-4">
         <div className="text-right">
           <p className="text-sm font-medium text-gray-900">{userName}</p>
-          <p className="text-xs text-gray-500">{roleLabel[role] ?? role}</p>
+          <p className="text-xs text-gray-500">{ROLE_LABELS[role] ?? role}</p>
         </div>
         <Button
           variant="ghost"

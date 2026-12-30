@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireSession, isSessionUser, apiError } from '@/lib/api-helpers';
+import { requireWarehouseRole, isSessionUser, apiError } from '@/lib/api-helpers';
 import { ShipSchema } from '@/lib/schemas';
 import { getShipBlockReason, type ShipBlockReason } from '@/lib/utils/shipping-inspection';
 import sql from '@/lib/db';
@@ -15,7 +15,7 @@ export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const user = await requireSession();
+  const user = await requireWarehouseRole('operator');
   if (!isSessionUser(user)) return user;
 
   const { id } = await params;
@@ -32,7 +32,7 @@ export async function POST(
         SELECT status
         FROM shipping_orders
         WHERE id = ${id}
-          AND warehouse_id = ${user.warehouseId!}
+          AND warehouse_id = ${user.warehouseId}
         FOR UPDATE
       `;
       if (!order) return apiError('出荷指示が見つかりません', 404);

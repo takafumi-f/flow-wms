@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { auth } from '@/lib/auth';
+import { hasRole } from '@/lib/utils/role';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Table, Thead, Tbody, Tr, Th, Td } from '@/components/ui/table';
@@ -31,14 +32,17 @@ export default async function ShippingPage() {
   if (!session?.user?.warehouseId) return null;
 
   const orders = await getShippingOrders(session.user.warehouseId as string);
+  const canOperate = hasRole(session.user.role, 'operator');
 
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-semibold text-gray-900">出荷管理</h1>
-        <Link href="/shipping/new">
-          <Button size="sm">＋ 出荷指示登録</Button>
-        </Link>
+        {canOperate && (
+          <Link href="/shipping/new">
+            <Button size="sm">＋ 出荷指示登録</Button>
+          </Link>
+        )}
       </div>
 
       <Card>
@@ -77,12 +81,12 @@ export default async function ShippingPage() {
                   <Td><ShippingStatusBadge status={order.status as string} /></Td>
                   <Td className="text-gray-500 text-xs uppercase">{(order.shipping_carrier as string) ?? '-'}</Td>
                   <Td>
-                    {['pending', 'picking'].includes(order.status as string) && (
+                    {canOperate && ['pending', 'picking'].includes(order.status as string) && (
                       <Link href={`/shipping/${order.id}/picking`}>
                         <Button variant="ghost" size="sm">ピッキング</Button>
                       </Link>
                     )}
-                    {order.status === 'packed' && (
+                    {canOperate && order.status === 'packed' && (
                       <Link href={`/shipping/${order.id}/inspect`}>
                         <Button variant="ghost" size="sm">検品・出荷確定</Button>
                       </Link>

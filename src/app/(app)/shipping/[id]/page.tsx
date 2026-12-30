@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { auth } from '@/lib/auth';
+import { hasRole } from '@/lib/utils/role';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Table, Thead, Tbody, Tr, Th, Td } from '@/components/ui/table';
@@ -76,6 +77,7 @@ export default async function ShippingDetailPage({
 
   const order = await getOrder(id, session.user.warehouseId);
   if (!order) notFound();
+  const canOperate = hasRole(session.user.role, 'operator');
 
   const shipTo = [
     order.ship_to_name,
@@ -97,12 +99,12 @@ export default async function ShippingDetailPage({
         </div>
         <div className="flex items-center gap-3">
           <ShippingStatusBadge status={order.status} />
-          {['pending', 'picking'].includes(order.status) && (
+          {canOperate && ['pending', 'picking'].includes(order.status) && (
             <Link href={`/shipping/${id}/picking`}>
               <Button size="sm">ピッキングを開始</Button>
             </Link>
           )}
-          {order.status === 'packed' && (
+          {canOperate && order.status === 'packed' && (
             <Link href={`/shipping/${id}/inspect`}>
               <Button size="sm">検品・出荷確定へ</Button>
             </Link>

@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireSession, isSessionUser, apiError, paginate } from '@/lib/api-helpers';
+import {
+  requireSession, requireRole, isSessionUser, apiError, isUniqueViolation, paginate, toErrorResponse,
+} from '@/lib/api-helpers';
 import { ItemSchema, PaginationSchema } from '@/lib/schemas';
+import { toLikePattern } from '@/lib/utils/search';
 import sql from '@/lib/db';
 import { z } from 'zod';
 
@@ -25,7 +28,7 @@ export async function GET(req: NextRequest) {
     FROM items
     WHERE tenant_id = ${user.tenantId}
       AND is_active = true
-      ${q ? sql`AND (code ILIKE ${'%' + q + '%'} OR name ILIKE ${'%' + q + '%'})` : sql``}
+      ${q ? sql`AND (code ILIKE ${toLikePattern(q)} OR name ILIKE ${toLikePattern(q)})` : sql``}
       ${category ? sql`AND category = ${category}` : sql``}
     ORDER BY code
     LIMIT ${limit} OFFSET ${offset}
@@ -38,16 +41,12 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const user = await requireSession();
+  const user = await requireRole('manager');
   if (!isSessionUser(user)) return user;
-
-  if (!['admin', 'manager'].includes(user.role)) {
-    return apiError('Forbidden', 403);
-  }
 
   const body = await req.json().catch(() => null);
   const parsed = ItemSchema.safeParse(body);
-  if (!parsed.success) return apiError('Validation error', 400, parsed.error.flatten());
+  if (!parsed.success) return apiError('入力内容に誤りがあります', 400, parsed.error.flatten());
 
   try {
     const [item] = await sql`
@@ -57,9 +56,9 @@ export async function POST(req: NextRequest) {
         reorder_point, reorder_qty, unit_price
       ) VALUES (
         ${user.tenantId}, ${parsed.data.code}, ${parsed.data.name},
-        ${parsed.data.nameKana ?? null}, ${parsed.data.category ?? null},
+        ${parsed.data.nameKana || null}, ${parsed.data.category || null},
         ${parsed.data.unit}, ${parsed.data.weightG ?? null},
-        ${parsed.data.barcode ?? null}, ${parsed.data.lotManaged},
+        ${parsed.data.barcode || null}, ${parsed.data.lotManaged},
         ${parsed.data.expiryManaged}, ${parsed.data.reorderPoint ?? null},
         ${parsed.data.reorderQty ?? null}, ${parsed.data.unitPrice}
       )
@@ -67,9 +66,9 @@ export async function POST(req: NextRequest) {
     `;
     return NextResponse.json(item, { status: 201 });
   } catch (err) {
-    if ((err as { code?: string }).code === '23505') {
-      return apiError(`Item code '${parsed.data.code}' already exists`, 409);
+    if (isUniqueViolation(err)) {
+      return apiError(`商品コード「${parsed.data.code}」はすでに使われています`, 409);
     }
-    return apiError('Internal server error');
+    return toErrorResponse(err, '[POST /api/items]');
   }
 }

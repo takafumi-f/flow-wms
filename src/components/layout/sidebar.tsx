@@ -20,6 +20,7 @@ const navItems: NavItem[] = [
   { href: '/alerts', label: 'アラート', icon: '🔔' },
   { href: '/handy', label: 'ハンディ端末', icon: '📱' },
   { href: '/portal', label: 'クライアントポータル', icon: '🌐' },
+  { href: '/location', label: 'ロケーション管理', icon: '🗂️', roles: ['admin', 'manager'] },
   { href: '/master/items', label: '商品マスタ', icon: '📋', roles: ['admin', 'manager'] },
   { href: '/master/partners', label: '取引先マスタ', icon: '🏢', roles: ['admin', 'manager'] },
   { href: '/master/users', label: 'ユーザー管理', icon: '👤', roles: ['admin'] },

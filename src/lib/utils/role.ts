@@ -11,3 +11,10 @@ const ROLE_LEVEL: Record<UserRole, number> = {
 export function hasRole(role: UserRole, minRole: UserRole): boolean {
   return (ROLE_LEVEL[role] ?? -1) >= ROLE_LEVEL[minRole];
 }
+
+export const ROLE_LABELS: Record<UserRole, string> = {
+  admin: '管理者',
+  manager: 'マネージャー',
+  operator: 'オペレーター',
+  viewer: '閲覧者',
+};

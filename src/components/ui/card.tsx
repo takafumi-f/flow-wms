@@ -1,6 +1,6 @@
-import type { HTMLAttributes } from 'react';
+import type { ComponentProps, HTMLAttributes } from 'react';
 
-export function Card({ className = '', children, ...props }: HTMLAttributes<HTMLDivElement>) {
+export function Card({ className = '', children, ...props }: ComponentProps<'div'>) {
   return (
     <div
       className={`rounded-lg border border-gray-200 bg-white shadow-sm ${className}`}

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireSession, isSessionUser, apiError } from '@/lib/api-helpers';
+import { requireSession, requireWarehouseRole, isSessionUser, apiError } from '@/lib/api-helpers';
 import sql from '@/lib/db';
 
 export async function GET(
@@ -38,7 +38,7 @@ export async function PUT(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const user = await requireSession();
+  const user = await requireWarehouseRole('operator');
   if (!isSessionUser(user)) return user;
 
   const { id } = await params;
@@ -56,7 +56,7 @@ export async function PUT(
     SET status = COALESCE(${body.status ?? null}, status),
         tracking_number = COALESCE(${body.trackingNumber ?? null}, tracking_number)
     WHERE id = ${id}
-      AND warehouse_id = ${user.warehouseId!}
+      AND warehouse_id = ${user.warehouseId}
     RETURNING *
   `;
 
