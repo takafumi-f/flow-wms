@@ -1733,52 +1733,97 @@ NextAuth が発行する署名付きの Cookie（JWT）で認証する。
 
 - **メソッド:** GET
 - **パス:** `/api/reports/operations`
-- **説明:** オペレーター別・日付別の作業実績レポートを取得する。
+- **説明:** 作業者別・日別の作業実績を取得する。集計ルールは SC-072 のとおり。
 - **認証:** 必要（manager 以上）
 - **リクエスト Query:**
 
 | パラメータ | 型 | 必須 | 説明 |
 |-----------|-----|------|------|
-| `date_from` | string | 必須 | 開始日 |
-| `date_to` | string | 必須 | 終了日 |
-| `operator_id` | string | 任意 | オペレーター ID |
-| `type` | string | 任意 | `receiving` / `picking` / `all` |
+| `dateFrom` | string | 任意 | 開始日。省略時は、今日を含む直近30日間の初日 |
+| `dateTo` | string | 任意 | 終了日。省略時は今日。期間は最長92日 |
+| `userId` | string | 任意 | 作業者のID |
+| `format` | string | 任意 | `csv` を指定するとCSVを返す |
 
 - **レスポンス（成功 200）:**
 
 ```json
 {
-  "date_from": "2026-06-01",
-  "date_to": "2026-06-24",
-  "summary": {
-    "total_receiving_operations": 45,
-    "total_picking_operations": 120,
-    "total_items_handled": 8500
-  },
-  "by_operator": [
+  "dateFrom": "2026-06-01",
+  "dateTo": "2026-06-24",
+  "workers": [
     {
-      "operator": {
-        "id": "usr_01HXYZ",
-        "name": "山田 太郎"
-      },
-      "receiving_operations": 15,
-      "picking_operations": 45,
-      "items_handled": 3200,
-      "average_picking_time_minutes": 16,
-      "picking_accuracy_rate": 0.998,
-      "working_days": 20
+      "name": "山田 太郎",
+      "receivingCount": 15,
+      "receivingQty": 1200,
+      "pickingCount": 45,
+      "pickingQty": 320,
+      "picksPerHour": 11.3,
+      "workingDays": 20
     }
   ],
-  "by_date": [
+  "days": [
+    { "date": "2026-06-01", "receivingCount": 3, "pickingCount": 8 }
+  ]
+}
+```
+
+- **レスポンス（エラー）:** 400（日付の誤り、未来の日付、92日を超える期間）
+
+---
+
+### API-063: 入出荷日報取得
+
+- **メソッド:** GET
+- **パス:** `/api/reports/daily`
+- **説明:** 指定した日の入出荷実績を取得する。集計ルールは SC-070 のとおり。
+- **認証:** 必要（manager 以上）
+- **リクエスト Query:** `date`（任意: 省略時は今日）、`format`（任意: `csv` または `pdf`）
+- **レスポンス（成功 200）:**
+
+```json
+{
+  "date": "2026-06-24",
+  "receiving": {
+    "itemCount": 8,
+    "quantity": 580,
+    "orders": [
+      { "orderNumber": "PO-0002", "partnerName": "XYZ商事", "itemCount": 3, "quantity": 250 }
+    ]
+  },
+  "shipping": { "itemCount": 0, "quantity": 0, "orders": [] }
+}
+```
+
+- **レスポンス（エラー）:** 400（日付の誤り、未来の日付）
+
+---
+
+### API-064: 在庫レポート取得
+
+- **メソッド:** GET
+- **パス:** `/api/reports/inventory`
+- **説明:** 指定した日の終わりの時点の在庫を、商品ごとに取得する。集計ルールは SC-071 のとおり。
+- **認証:** 必要（manager 以上）
+- **リクエスト Query:** `date`（任意: 省略時は今日）、`format`（任意: `csv` または `pdf`）
+- **レスポンス（成功 200）:** 過去の日付では、`availableQty` と `expiringItemCount` は null
+
+```json
+{
+  "date": "2026-06-24",
+  "summary": {
+    "itemCount": 48, "quantity": 12480, "amount": 2450000,
+    "lowStockItemCount": 3, "expiringItemCount": 5
+  },
+  "items": [
     {
-      "date": "2026-06-24",
-      "receiving_operations": 3,
-      "picking_operations": 8,
-      "items_handled": 580
+      "code": "ITM002", "name": "商品B", "unit": "個", "quantity": 30, "availableQty": 30,
+      "unitPrice": 500, "amount": 15000, "warnings": ["発注点以下"]
     }
   ]
 }
 ```
+
+- **レスポンス（エラー）:** 400（日付の誤り、未来の日付）、422（PDFで2,000件を超える）
 
 ---
 
@@ -1968,7 +2013,7 @@ NextAuth が発行する署名付きの Cookie（JWT）で認証する。
 | API-043 | - | - | ユーザー削除（廃止） | - |
 | API-044 | GET | `/api/reports/kpi/daily` | 当日 KPI 取得 | viewer 以上 |
 | API-045 | GET | `/api/reports/kpi/trends` | KPI 推移グラフ用データ取得 | viewer 以上 |
-| API-046 | GET | `/api/reports/operations` | 作業実績レポート取得 | manager 以上 |
+| API-046 | GET | `/api/reports/operations` | 作業実績レポート取得・CSV出力 | manager 以上 |
 | API-047 | GET | `/api/shipping/[id]/picking` | ピッキング候補の在庫一覧取得 | operator 以上 |
 | API-048 | POST | `/api/shipping/[id]/picking` | ピッキング実績登録 | operator 以上 |
 | API-049 | GET | `/api/inventory/detail` | 在庫明細の検索 | viewer 以上 |
@@ -1985,5 +2030,7 @@ NextAuth が発行する署名付きの Cookie（JWT）で認証する。
 | API-060 | POST | `/api/receiving/import` | 入荷予定の一括取込（CSV） | operator 以上 |
 | API-061 | GET | `/api/shipping/[id]/picking-list` | ピッキングリストの印刷（PDF） | operator 以上 |
 | API-062 | GET | `/api/shipping/[id]/delivery-note` | 納品書の印刷（PDF） | viewer 以上 |
+| API-063 | GET | `/api/reports/daily` | 入出荷日報取得・CSV/PDF出力 | manager 以上 |
+| API-064 | GET | `/api/reports/inventory` | 在庫レポート取得・CSV/PDF出力 | manager 以上 |
 | WS-001 | WS | `ws://host/ws/dashboard` | ダッシュボードリアルタイム更新 | 全ロール |
 | WS-002 | WS | `ws://host/ws/picking/[taskId]` | ピッキング進捗リアルタイム更新 | operator 以上 |
