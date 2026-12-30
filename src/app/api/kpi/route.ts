@@ -1,9 +1,9 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextResponse } from 'next/server';
 import { requireSession, isSessionUser, apiError } from '@/lib/api-helpers';
 import { getTokyoDate } from '@/lib/utils/date';
 import sql from '@/lib/db';
 
-export async function GET(_req: NextRequest) {
+export async function GET() {
   const user = await requireSession();
   if (!isSessionUser(user)) return user;
 

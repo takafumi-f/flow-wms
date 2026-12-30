@@ -6,6 +6,9 @@ export type Handler = (
   ctx: { params: Promise<{ id: string }> },
 ) => Promise<Response>;
 
+// JSONの本文。項目はAPIごとに違うため、型は決めない
+type JsonBody = Awaited<ReturnType<Response['json']>>;
+
 interface CallOptions {
   id?: string;
   query?: Record<string, string>;
@@ -13,7 +16,10 @@ interface CallOptions {
 }
 
 // APIを呼び出し、状態コードとJSONの本文を返す
-export async function call(handler: Handler, options: CallOptions = {}): Promise<{ status: number; body: any }> {
+export async function call(
+  handler: Handler,
+  options: CallOptions = {},
+): Promise<{ status: number; body: JsonBody }> {
   const res = await callRaw(handler, options);
   return { status: res.status, body: await res.json() };
 }

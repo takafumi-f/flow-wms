@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { Row as DbRow } from 'postgres';
 import sql from '@/lib/db';
 import type { SessionUser, UserRole } from '@/types';
 
@@ -17,8 +18,8 @@ export interface Tenant {
 let sequence = 0;
 const next = () => String(++sequence).padStart(4, '0');
 
-export async function insert(table: string, row: Row): Promise<any> {
-  const [created] = await sql`INSERT INTO ${sql(table)} ${sql(row as any)} RETURNING *`;
+export async function insert(table: string, row: Row): Promise<DbRow> {
+  const [created] = await sql`INSERT INTO ${sql(table)} ${sql(row as DbRow)} RETURNING *`;
   return created;
 }
 
@@ -107,7 +108,7 @@ export async function addShipping(t: Tenant, lines: Row[], overrides: Row = {}) 
   return { id: order.id as string, lineIds };
 }
 
-export async function find(table: string, id: string): Promise<any> {
+export async function find(table: string, id: string): Promise<DbRow> {
   const [row] = await sql`SELECT * FROM ${sql(table)} WHERE id = ${id}`;
   return row;
 }

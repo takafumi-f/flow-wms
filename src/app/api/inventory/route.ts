@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
 import { requireSession, isSessionUser, apiError, paginate } from '@/lib/api-helpers';
 import { InventoryQuerySchema } from '@/lib/schemas';
 import sql from '@/lib/db';
