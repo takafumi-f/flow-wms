@@ -17,25 +17,37 @@ interface AuditEntry {
   after?: Values;
 }
 
+type AuditActor = Pick<SessionUser, 'id' | 'tenantId' | 'warehouseId' | 'name'>;
+
+const toJson = (values?: Values) => (
+  values && Object.keys(values).length > 0 ? sql.json(values as JSONValue) : null
+);
+
 // 監査ログに1件記録する。操作だけ・記録だけが残らないように、操作と同じトランザクションの tx を渡す
-export async function recordAudit(
+export function recordAudit(
   tx: ISql,
   headers: Headers,
-  actor: Pick<SessionUser, 'id' | 'tenantId' | 'warehouseId' | 'name'>,
-  { action, targetType, targetId, targetLabel, before, after }: AuditEntry,
+  actor: AuditActor,
+  entry: AuditEntry,
 ): Promise<void> {
-  const toJson = (values?: Values) => (
-    values && Object.keys(values).length > 0 ? sql.json(values as JSONValue) : null
-  );
+  return recordAudits(tx, headers, actor, [entry]);
+}
+
+// 一括取込のように、一度の操作で複数の対象を変えたときに、対象ごとに記録する
+export async function recordAudits(
+  tx: ISql,
+  headers: Headers,
+  actor: AuditActor,
+  entries: AuditEntry[],
+): Promise<void> {
+  const ipAddress = getClientIp(headers);
   await tx`
-    INSERT INTO audit_logs (
-      tenant_id, warehouse_id, user_id, user_name, ip_address,
-      action, target_type, target_id, target_label, before_data, after_data
-    ) VALUES (
-      ${actor.tenantId}, ${actor.warehouseId}, ${actor.id}, ${actor.name}, ${getClientIp(headers)},
-      ${action}, ${targetType ?? null}, ${targetId ?? null}, ${targetLabel ?? null},
-      ${toJson(before)}, ${toJson(after)}
-    )
+    INSERT INTO audit_logs ${tx(entries.map((e) => ({
+      tenant_id: actor.tenantId, warehouse_id: actor.warehouseId,
+      user_id: actor.id, user_name: actor.name, ip_address: ipAddress,
+      action: e.action, target_type: e.targetType ?? null, target_id: e.targetId ?? null,
+      target_label: e.targetLabel ?? null, before_data: toJson(e.before), after_data: toJson(e.after),
+    })))}
   `;
 }
 

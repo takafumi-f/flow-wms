@@ -32,6 +32,7 @@ const APIS: Api[] = [
   api('POST /api/inventory/move', 'operator', true),
   api('GET /api/items', 'viewer', false),
   api('POST /api/items', 'manager', false),
+  api('POST /api/items/import', 'manager', false),
   api('PUT /api/items/[id]', 'manager', false),
   api('GET /api/kpi', 'viewer', true),
   api('POST /api/locations', 'manager', true),
@@ -41,6 +42,7 @@ const APIS: Api[] = [
   api('PUT /api/partners/[id]', 'manager', false),
   api('GET /api/receiving', 'viewer', false),
   api('POST /api/receiving', 'operator', true),
+  api('POST /api/receiving/import', 'operator', true),
   api('GET /api/receiving/[id]', 'viewer', false),
   api('PUT /api/receiving/[id]', 'operator', true),
   api('POST /api/receiving/[id]/complete', 'operator', true),
@@ -137,7 +139,7 @@ it('[A-ACL-06] すべてのAPIを、上の確認の対象にしている', () =>
 
 it('[A-ACL-07] データを変えるすべてのAPIが、監査ログを記録する', () => {
   const unrecorded = readApis()
-    .filter((a) => a.method !== 'GET' && !a.source.includes('await recordAudit('))
+    .filter((a) => a.method !== 'GET' && !/await recordAudits?\(/.test(a.source))
     .map((a) => a.name);
   expect(unrecorded).toEqual([]);
 });

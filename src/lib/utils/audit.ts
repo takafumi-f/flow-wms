@@ -7,6 +7,7 @@ export const AUDIT_ACTION_LABELS = {
   password_change: 'パスワード変更',
   signup: 'アカウント作成',
   create: '登録',
+  import: '一括取込',
   update: '更新',
   cancel: 'キャンセル・中止',
   inspect: '入荷検品',

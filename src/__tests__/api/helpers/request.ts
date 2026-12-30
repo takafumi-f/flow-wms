@@ -13,6 +13,7 @@ interface CallOptions {
   id?: string;
   query?: Record<string, string>;
   body?: unknown;
+  file?: BodyInit; // JSONではない本文
   headers?: Record<string, string>;
 }
 
@@ -27,10 +28,11 @@ export async function call(
 
 export function callRaw(
   handler: Handler,
-  { id = '', query = {}, body, headers = {} }: CallOptions = {},
+  { id = '', query = {}, body, file, headers = {} }: CallOptions = {},
 ): Promise<Response> {
   const url = `http://localhost/?${new URLSearchParams(query)}`;
-  const init = body === undefined ? { headers } : { method: 'POST', body: JSON.stringify(body), headers };
+  const content = file ?? (body === undefined ? undefined : JSON.stringify(body));
+  const init = content === undefined ? { headers } : { method: 'POST', body: content, headers };
   return handler(new NextRequest(url, init), { params: Promise.resolve({ id }) });
 }
 
