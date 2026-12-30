@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { auth } from '@/lib/auth';
+import { hasRole } from '@/lib/utils/role';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Table, Thead, Tbody, Tr, Th, Td } from '@/components/ui/table';
@@ -44,9 +45,11 @@ export default async function InventoryPage() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-semibold text-gray-900">在庫管理</h1>
-        <Link href="/inventory/move">
-          <Button variant="secondary" size="sm">在庫移動</Button>
-        </Link>
+        {hasRole(session.user.role, 'operator') && (
+          <Link href="/inventory/move">
+            <Button variant="secondary" size="sm">在庫移動</Button>
+          </Link>
+        )}
       </div>
 
       <Card>

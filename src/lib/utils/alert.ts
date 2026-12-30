@@ -62,3 +62,31 @@ export function detectExpiryAlert(
     metadata: { itemName, daysUntilExpiry },
   };
 }
+
+export interface WorkRecord {
+  count: number; // ピッキングの件数
+  hours: number; // 1件以上作業した「時」の数
+}
+
+const MIN_CURRENT_COUNT = 10;
+const MIN_BASELINE_COUNT = 30;
+
+function getHourlyRate({ count, hours }: WorkRecord): number {
+  return Math.round((count / hours) * 10) / 10;
+}
+
+// 作業者の効率を、本人の過去の実績と比べる。件数が少ない場合は誤検知を防ぐため判定しない
+export function detectWorkerEfficiencyDrop(
+  current: WorkRecord,
+  baseline: WorkRecord,
+): Alert | null {
+  if (current.count < MIN_CURRENT_COUNT || baseline.count < MIN_BASELINE_COUNT) return null;
+  return detectEfficiencyDrop(getHourlyRate(current), getHourlyRate(baseline));
+}
+
+const SEVERITY_ORDER: Record<AlertSeverity, number> = { critical: 0, warning: 1, info: 2 };
+
+// 重要度の高い順に並べる。同じ重要度の中では元の順番を保つ
+export function sortBySeverity<T extends { severity: AlertSeverity }>(alerts: T[]): T[] {
+  return [...alerts].sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]);
+}

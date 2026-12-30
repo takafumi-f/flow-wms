@@ -3,6 +3,7 @@ import { auth } from '@/lib/auth';
 import { Card } from '@/components/ui/card';
 import { Table, Thead, Tbody, Tr, Th, Td } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
+import { getTokyoDate } from '@/lib/utils/date';
 import { getPlanLimits, calcUsagePercent } from '@/lib/utils/tenant';
 import type { Plan } from '@/types';
 import type { Metadata } from 'next';
@@ -21,7 +22,7 @@ async function getClients() {
         (SELECT COUNT(*) FROM shipping_orders so
          JOIN warehouses wh ON wh.id = so.warehouse_id
          WHERE wh.tenant_id = t.id
-           AND so.created_at >= date_trunc('month', CURRENT_DATE)),
+           AND so.created_at >= date_trunc('month', ${getTokyoDate()}::date::timestamp) AT TIME ZONE 'Asia/Tokyo'),
         0
       )::int AS monthly_orders
     FROM tenants t

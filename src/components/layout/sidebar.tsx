@@ -17,9 +17,12 @@ const navItems: NavItem[] = [
   { href: '/shipping', label: '出荷管理', icon: '🚚' },
   { href: '/inventory', label: '在庫管理', icon: '🗄️' },
   { href: '/inventory/lots', label: 'ロット管理', icon: '🏷️' },
+  { href: '/inventory/stocktake', label: '棚卸', icon: '🧮' },
   { href: '/alerts', label: 'アラート', icon: '🔔' },
-  { href: '/handy', label: 'ハンディ端末', icon: '📱' },
+  { href: '/handy', label: 'ハンディ端末', icon: '📱', roles: ['admin', 'manager', 'operator'] },
   { href: '/portal', label: 'クライアントポータル', icon: '🌐' },
+  { href: '/billing', label: '請求明細', icon: '💴', roles: ['admin', 'manager'] },
+  { href: '/location', label: 'ロケーション管理', icon: '🗂️', roles: ['admin', 'manager'] },
   { href: '/master/items', label: '商品マスタ', icon: '📋', roles: ['admin', 'manager'] },
   { href: '/master/partners', label: '取引先マスタ', icon: '🏢', roles: ['admin', 'manager'] },
   { href: '/master/users', label: 'ユーザー管理', icon: '👤', roles: ['admin'] },
@@ -38,6 +41,11 @@ export function Sidebar({ role, tenantName }: SidebarProps) {
     (item) => !item.roles || item.roles.includes(role),
   );
 
+  // 「在庫管理」と「棚卸」のように階層が重なる場合は、最も詳しく一致した項目だけを選択中にする
+  const activeItem = visibleItems
+    .filter((item) => pathname === item.href || pathname.startsWith(`${item.href}/`))
+    .sort((a, b) => b.href.length - a.href.length)[0];
+
   return (
     <aside className="flex h-full w-60 flex-col border-r border-gray-200 bg-gray-900">
       {/* ロゴ */}
@@ -54,10 +62,7 @@ export function Sidebar({ role, tenantName }: SidebarProps) {
       <nav className="flex-1 overflow-y-auto py-4">
         <ul className="space-y-1 px-3">
           {visibleItems.map((item) => {
-            const isActive =
-              item.href === '/'
-                ? pathname === '/'
-                : pathname.startsWith(item.href);
+            const isActive = item === activeItem;
             return (
               <li key={item.href}>
                 <Link

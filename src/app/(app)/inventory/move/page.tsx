@@ -1,132 +1,229 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRef, useState } from 'react';
+import Link from 'next/link';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
+import { Table, Thead, Tbody, Tr, Th, Td } from '@/components/ui/table';
+import type { InventoryDetail } from '@/types';
 
-interface InventoryRow {
-  id: string;
-  item_code: string;
-  item_name: string;
-  location_code: string;
-  lot_number: string | null;
-  quantity: number;
-  reserved_qty: number;
-}
+const MAX_RESULTS = 50;
 
 export default function InventoryMovePage() {
-  const router = useRouter();
-  const [inventoryList, setInventoryList] = useState<InventoryRow[]>([]);
-  const [locations, setLocations] = useState<{ id: string; code: string }[]>([]);
-  const [selected, setSelected] = useState<InventoryRow | null>(null);
-  const [toLocationId, setToLocationId] = useState('');
-  const [qty, setQty] = useState(1);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const [keyword, setKeyword] = useState('');
+  const [results, setResults] = useState<InventoryDetail[] | null>(null);
+  const [selected, setSelected] = useState<InventoryDetail | null>(null);
+  const [toLocationCode, setToLocationCode] = useState('');
+  const [quantity, setQuantity] = useState('');
   const [note, setNote] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
+  const [isSearching, setIsSearching] = useState(false);
+  const [isMoving, setIsMoving] = useState(false);
   const [error, setError] = useState('');
-  const [search, setSearch] = useState('');
+  const [message, setMessage] = useState('');
 
-  useEffect(() => {
-    // 在庫詳細一覧取得
-    fetch('/api/inventory/detail').then(async (r) => {
-      if (r.ok) setInventoryList(await r.json());
-    });
-    // ロケーション一覧は取得できる場合のみ
-  }, []);
+  function select(row: InventoryDetail) {
+    setSelected(row);
+    setQuantity(String(row.availableQty));
+    setError('');
+  }
+
+  async function handleSearch() {
+    const q = keyword.trim();
+    if (!q || isSearching) return;
+    setError('');
+    setMessage('');
+    setSelected(null);
+    setIsSearching(true);
+    try {
+      const res = await fetch(`/api/inventory/detail?q=${encodeURIComponent(q)}`);
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        setResults(null);
+        setError(data?.error ?? '在庫の検索に失敗しました');
+        return;
+      }
+      setResults(data);
+      if (data.length === 1) select(data[0]);
+    } catch {
+      setError('通信に失敗しました。もう一度お試しください');
+    } finally {
+      setIsSearching(false);
+    }
+  }
 
   async function handleMove() {
     if (!selected) return;
     setError('');
-    setIsLoading(true);
-
-    const payload = {
-      inventoryId: selected.id,
-      fromLocationId: selected.location_code, // IDが必要だが表示用でここでは省略
-      toLocationId,
-      quantity: qty,
-      note: note || null,
-    };
-
-    const res = await fetch('/api/inventory/move', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-
-    setIsLoading(false);
-    if (res.ok) {
-      router.push('/inventory');
-    } else {
-      const data = await res.json();
-      setError(data.error ?? '移動に失敗しました');
+    setMessage('');
+    setIsMoving(true);
+    try {
+      const destination = toLocationCode.trim();
+      const res = await fetch('/api/inventory/move', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          inventoryId: selected.id,
+          toLocationCode: destination,
+          quantity: Number(quantity),
+          note: note.trim() || null,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        setError(data?.error ?? '移動に失敗しました');
+        return;
+      }
+      setMessage(
+        `${selected.itemName} を ${quantity} ${selected.unit}、${selected.locationCode} から ${destination} へ移動しました`,
+      );
+      // 続けて次の移動を行えるように、検索から始められる状態に戻す
+      setSelected(null);
+      setResults(null);
+      setKeyword('');
+      setToLocationCode('');
+      setNote('');
+      searchRef.current?.focus();
+    } catch {
+      setError('通信に失敗しました。もう一度お試しください');
+    } finally {
+      setIsMoving(false);
     }
   }
 
-  const available = selected ? selected.quantity - selected.reserved_qty : 0;
+  const qty = Number(quantity);
+  const isValid =
+    !!selected && !!toLocationCode.trim() &&
+    Number.isInteger(qty) && qty >= 1 && qty <= selected.availableQty;
 
   return (
-    <div className="max-w-xl space-y-4">
-      <div className="flex items-center gap-3">
-        <button onClick={() => router.back()} className="text-sm text-blue-600 hover:underline">
-          ← 戻る
-        </button>
-        <h1 className="text-xl font-semibold text-gray-900">在庫移動</h1>
+    <div className="max-w-3xl space-y-4">
+      <div>
+        <Link href="/inventory" className="text-sm text-blue-600 hover:underline">← 在庫一覧へ</Link>
+        <h1 className="mt-1 text-xl font-semibold text-gray-900">在庫移動</h1>
       </div>
 
+      {message && (
+        <p role="status" className="text-sm text-green-700 bg-green-50 rounded-md px-3 py-2">{message}</p>
+      )}
+
       <Card>
-        <CardHeader><CardTitle>移動元在庫</CardTitle></CardHeader>
-        <CardContent className="space-y-3">
-          <Input
-            label="商品コードまたは商品名で検索"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="例: ITM001"
-          />
-          {selected && (
-            <div className="rounded-md border border-blue-200 bg-blue-50 p-3 text-sm">
-              <p className="font-medium">{selected.item_code} - {selected.item_name}</p>
-              <p className="text-gray-600">ロケーション: {selected.location_code}</p>
-              {selected.lot_number && <p className="text-gray-600">ロット: {selected.lot_number}</p>}
-              <p className="text-gray-600">有効在庫: <strong>{available}</strong></p>
+        <CardHeader><CardTitle>移動元の在庫</CardTitle></CardHeader>
+        <CardContent>
+          <div className="flex items-end gap-3">
+            <div className="flex-1">
+              <Input
+                ref={searchRef}
+                id="inventory-search"
+                label="棚コード・商品コード・商品名・バーコード"
+                value={keyword}
+                onChange={(e) => setKeyword(e.target.value)}
+                onKeyDown={(e) => {
+                  // 日本語入力の変換確定のEnterは無視する
+                  if (e.key === 'Enter' && !e.nativeEvent.isComposing) handleSearch();
+                }}
+                autoFocus
+                autoComplete="off"
+              />
             </div>
+            <Button variant="secondary" onClick={handleSearch} isLoading={isSearching}>検索</Button>
+          </div>
+          {results?.length === 0 && (
+            <p className="mt-3 text-sm text-gray-600">移動できる在庫が見つかりません。</p>
+          )}
+          {results?.length === MAX_RESULTS && (
+            <p className="mt-3 text-sm text-gray-600">
+              先頭の{MAX_RESULTS}件を表示しています。見つからない場合は、棚コードなどで絞り込んでください。
+            </p>
           )}
         </CardContent>
+        {results && results.length > 0 && (
+          <Table>
+            <Thead>
+              <Tr>
+                <Th></Th>
+                <Th>棚コード</Th>
+                <Th>商品</Th>
+                <Th>ロット</Th>
+                <Th>期限</Th>
+                <Th className="text-right">有効在庫</Th>
+              </Tr>
+            </Thead>
+            <Tbody>
+              {results.map((row) => (
+                <Tr key={row.id} className={selected?.id === row.id ? 'bg-blue-50' : ''}>
+                  <Td>
+                    <input
+                      type="radio"
+                      name="inventory"
+                      id={`inventory-${row.id}`}
+                      checked={selected?.id === row.id}
+                      onChange={() => select(row)}
+                    />
+                  </Td>
+                  <Td className="font-mono">
+                    <label htmlFor={`inventory-${row.id}`} className="cursor-pointer">
+                      {row.locationCode}
+                    </label>
+                  </Td>
+                  <Td>
+                    <p className="font-mono text-xs">{row.itemCode}</p>
+                    <p className="text-sm">{row.itemName}</p>
+                  </Td>
+                  <Td className="font-mono text-xs">
+                    {row.lotNumber ?? '-'}
+                    {row.serialNumber && <p>S/N: {row.serialNumber}</p>}
+                  </Td>
+                  <Td>{row.expiryDate ?? '-'}</Td>
+                  <Td className="text-right">{row.availableQty} {row.unit}</Td>
+                </Tr>
+              ))}
+            </Tbody>
+          </Table>
+        )}
       </Card>
 
       {selected && (
         <Card>
-          <CardHeader><CardTitle>移動先・数量</CardTitle></CardHeader>
+          <CardHeader><CardTitle>移動先</CardTitle></CardHeader>
           <CardContent className="space-y-4">
+            <div className="grid grid-cols-2 gap-4">
+              <Input
+                id="to-location-code"
+                label="移動先の棚コード *"
+                value={toLocationCode}
+                onChange={(e) => setToLocationCode(e.target.value)}
+                placeholder="例: B-02-01-1"
+                maxLength={50}
+                autoComplete="off"
+              />
+              <Input
+                id="move-quantity"
+                label={`移動数量 *（最大 ${selected.availableQty} ${selected.unit}）`}
+                type="number"
+                min={1}
+                max={selected.availableQty}
+                value={quantity}
+                onChange={(e) => setQuantity(e.target.value)}
+              />
+            </div>
             <Input
-              label="移動先ロケーションID"
-              value={toLocationId}
-              onChange={(e) => setToLocationId(e.target.value)}
-              placeholder="ロケーションIDを入力"
-            />
-            <Input
-              label="移動数量"
-              type="number"
-              min={1}
-              max={available}
-              value={qty}
-              onChange={(e) => setQty(Number(e.target.value))}
-            />
-            <Input
+              id="move-note"
               label="備考"
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              placeholder="任意"
+              maxLength={1000}
             />
-            {error && (
-              <p className="text-sm text-red-600 bg-red-50 rounded-md px-3 py-2">{error}</p>
-            )}
-            <Button onClick={handleMove} isLoading={isLoading} disabled={!toLocationId || qty <= 0}>
+            <Button onClick={handleMove} isLoading={isMoving} disabled={!isValid || isMoving}>
               移動実行
             </Button>
           </CardContent>
         </Card>
+      )}
+
+      {error && (
+        <p role="alert" className="text-sm text-red-600 bg-red-50 rounded-md px-3 py-2">{error}</p>
       )}
     </div>
   );

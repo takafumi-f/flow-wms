@@ -1,0 +1,60 @@
+import { NextRequest, NextResponse } from 'next/server';
+import bcrypt from 'bcryptjs';
+import {
+  requireRole, isSessionUser, apiError, BusinessError, toErrorResponse,
+} from '@/lib/api-helpers';
+import { UserUpdateSchema } from '@/lib/schemas';
+import {
+  assertCanAddActiveUser, assertWarehouseInTenant, lockTenantForUserChange,
+} from '@/lib/users';
+import sql from '@/lib/db';
+
+export async function PUT(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  const user = await requireRole('admin');
+  if (!isSessionUser(user)) return user;
+
+  const { id } = await params;
+  const body = await req.json().catch(() => null);
+  const parsed = UserUpdateSchema.safeParse(body);
+  if (!parsed.success) return apiError('入力内容に誤りがあります', 400, parsed.error.flatten());
+  const d = parsed.data;
+
+  try {
+    const passwordHash = d.password ? await bcrypt.hash(d.password, 10) : null;
+    const updated = await sql.begin(async (tx) => {
+      const { maxUsers } = await lockTenantForUserChange(tx, user);
+
+      const [current] = await tx`
+        SELECT id, is_active, warehouse_id FROM users
+        WHERE id = ${id} AND tenant_id = ${user.tenantId}
+        FOR UPDATE
+      `;
+      if (!current) throw new BusinessError('ユーザーが見つかりません', 404);
+
+      if (current.id === user.id && (!d.isActive || d.role !== 'admin')) {
+        throw new BusinessError('自分自身のロール変更と無効化はできません', 422);
+      }
+      if (d.isActive && !current.is_active) {
+        await assertCanAddActiveUser(tx, user.tenantId, maxUsers);
+      }
+      if (d.warehouseId !== current.warehouse_id) {
+        await assertWarehouseInTenant(tx, user.tenantId, d.warehouseId);
+      }
+
+      const [row] = await tx`
+        UPDATE users SET
+          name = ${d.name}, role = ${d.role}, warehouse_id = ${d.warehouseId},
+          is_active = ${d.isActive}, password_hash = COALESCE(${passwordHash}, password_hash)
+        WHERE id = ${id}
+        RETURNING id, email, name, role, warehouse_id, is_active
+      `;
+      return row;
+    });
+    return NextResponse.json(updated);
+  } catch (err) {
+    return toErrorResponse(err, '[PUT /api/users/:id]');
+  }
+}

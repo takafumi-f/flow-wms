@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireSession, isSessionUser, apiError } from '@/lib/api-helpers';
+import { requireSession, requireWarehouseRole, isSessionUser, apiError } from '@/lib/api-helpers';
 import sql from '@/lib/db';
 
 export async function GET(
@@ -28,7 +28,7 @@ export async function GET(
     JOIN items i ON i.id = sol.item_id
     LEFT JOIN locations l ON l.id = sol.location_id
     WHERE sol.shipping_order_id = ${id}
-    ORDER BY sol.created_at
+    ORDER BY sol.created_at, sol.id
   `;
 
   return NextResponse.json({ ...order, lines });
@@ -38,30 +38,25 @@ export async function PUT(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const user = await requireSession();
+  const user = await requireWarehouseRole('operator');
   if (!isSessionUser(user)) return user;
 
   const { id } = await params;
   const body = await req.json().catch(() => null);
   if (!body) return apiError('Invalid body', 400);
 
-  const allowedStatuses = ['pending', 'picking', 'packed', 'shipped', 'cancelled'];
+  // 出荷済みへの変更は、ピッキングと検品を確認する POST /api/shipping/[id]/ship で行う
+  const allowedStatuses = ['pending', 'picking', 'packed', 'cancelled'];
   if (body.status && !allowedStatuses.includes(body.status)) {
     return apiError('Invalid status', 400);
   }
 
-  const sets: Record<string, unknown> = {};
-  if (body.status) sets.status = body.status;
-  if (body.trackingNumber) sets.tracking_number = body.trackingNumber;
-  if (body.status === 'shipped') sets.shipped_at = new Date();
-
   const [updated] = await sql`
     UPDATE shipping_orders
     SET status = COALESCE(${body.status ?? null}, status),
-        tracking_number = COALESCE(${body.trackingNumber ?? null}, tracking_number),
-        shipped_at = CASE WHEN ${body.status ?? ''} = 'shipped' THEN NOW() ELSE shipped_at END
+        tracking_number = COALESCE(${body.trackingNumber ?? null}, tracking_number)
     WHERE id = ${id}
-      AND warehouse_id = ${user.warehouseId!}
+      AND warehouse_id = ${user.warehouseId}
     RETURNING *
   `;
 

@@ -259,6 +259,17 @@ export interface InventorySummary {
 }
 
 // KPI
+// /api/kpi が返す直近の出荷指示（DBの列名のまま返る）
+export interface RecentShippingOrder {
+  id: string;
+  order_number: string;
+  status: ShippingStatus;
+  priority: number;
+  required_date: string | null;
+  customer_name: string | null;
+  created_at: string;
+}
+
 export interface KpiData {
   todayReceiving: number;
   todayShipping: number;
@@ -267,7 +278,7 @@ export interface KpiData {
   lowStockItems: number;
   totalSkus: number;
   shippingLast7Days: DailyCount[];
-  recentShippingOrders: ShippingOrder[];
+  recentShippingOrders: RecentShippingOrder[];
   lowStockAlerts: InventorySummary[];
 }
 
@@ -334,8 +345,19 @@ export interface ShippingOrderLineInput {
 export interface PickingInput {
   lineId: string;
   pickedQty: number;
-  locationId: string;
+  inventoryId: string;
+}
+
+// GET /api/shipping/[id]/picking が返すピッキング候補の在庫
+export interface PickingCandidate {
+  inventoryId: string;
+  locationCode: string;
   lotNumber: string | null;
+  serialNumber: string | null;
+  expiryDate: string | null; // YYYY-MM-DD
+  receivedDate: string; // YYYY-MM-DD
+  availableQty: number;
+  isExpired: boolean;
 }
 
 export interface InventoryMoveInput {
@@ -370,4 +392,17 @@ export interface PartnerInput {
   tel: string | null;
   email: string | null;
   contactName: string | null;
+}
+
+// 棚単位の在庫明細（在庫移動の検索結果）
+export interface InventoryDetail {
+  id: string;
+  itemCode: string;
+  itemName: string;
+  unit: string;
+  locationCode: string;
+  lotNumber: string | null;
+  serialNumber: string | null;
+  expiryDate: string | null;
+  availableQty: number;
 }

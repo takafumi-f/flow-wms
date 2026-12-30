@@ -1,5 +1,7 @@
 import Link from 'next/link';
 import { auth } from '@/lib/auth';
+import { formatTokyoDate } from '@/lib/utils/date';
+import { hasRole } from '@/lib/utils/role';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Table, Thead, Tbody, Tr, Th, Td } from '@/components/ui/table';
@@ -25,14 +27,17 @@ export default async function ReceivingPage() {
   if (!session?.user?.warehouseId) return null;
 
   const orders = await getReceivingOrders(session.user.warehouseId as string);
+  const canOperate = hasRole(session.user.role, 'operator');
 
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-semibold text-gray-900">入荷管理</h1>
-        <Link href="/receiving/new">
-          <Button size="sm">＋ 新規入荷予定登録</Button>
-        </Link>
+        {canOperate && (
+          <Link href="/receiving/new">
+            <Button size="sm">＋ 新規入荷予定登録</Button>
+          </Link>
+        )}
       </div>
 
       <Card>
@@ -70,12 +75,14 @@ export default async function ReceivingPage() {
                     <ReceivingStatusBadge status={order.status as string} />
                   </Td>
                   <Td className="text-gray-500 text-xs">
-                    {new Date(order.created_at as string).toLocaleDateString('ja-JP')}
+                    {formatTokyoDate(new Date(order.created_at as string))}
                   </Td>
                   <Td>
-                    <Link href={`/receiving/${order.id}/inspect`}>
-                      <Button variant="ghost" size="sm">検品</Button>
-                    </Link>
+                    {canOperate && ['pending', 'in_progress'].includes(order.status as string) && (
+                      <Link href={`/receiving/${order.id}/inspect`}>
+                        <Button variant="ghost" size="sm">検品</Button>
+                      </Link>
+                    )}
                   </Td>
                 </Tr>
               ))

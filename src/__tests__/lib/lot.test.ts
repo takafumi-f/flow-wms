@@ -104,3 +104,23 @@ describe('isLotExpired', () => {
     expect(isLotExpired(new Date('2026-07-01T00:00:00.000Z'), ref)).toBe(false);
   });
 });
+
+describe('基準日を省略した場合は日本時間の今日で判定する', () => {
+  afterEach(() => jest.useRealTimers());
+
+  const june24 = new Date('2026-06-24T00:00:00.000Z');
+  const june25 = new Date('2026-06-25T00:00:00.000Z');
+
+  it('日本時間の0時を過ぎたら、前日が期限のものを期限切れとする', () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-06-24T15:00:00Z')); // 6/25 0:00 JST
+    expect(classifyLotStatus(june24)).toBe('expired');
+    expect(isLotExpired(june24)).toBe(true);
+    expect(classifyLotStatus(june25)).toBe('expiring_soon');
+    expect(daysUntilExpiry(june25)).toBe(0);
+  });
+
+  it('期限の当日は、日本時間の23:59まで期限切れとしない', () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-06-24T14:59:59Z')); // 6/24 23:59 JST
+    expect(classifyLotStatus(june24)).toBe('expiring_soon');
+  });
+});

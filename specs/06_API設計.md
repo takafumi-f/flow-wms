@@ -388,111 +388,65 @@ Authorization: Bearer <JWT_TOKEN>
 
 ---
 
-### API-008: 入荷スキャン登録
+### API-008: 入荷検品登録
 
 - **メソッド:** POST
-- **パス:** `/api/receiving/orders/[id]/receive`
-- **説明:** バーコードスキャンによる入荷数量を登録する。ロット番号・賞味期限を記録する。
+- **パス:** `/api/receiving/[id]/inspect`
+- **説明:** 検品した数量を登録し、在庫へ格納する。在庫は「棚・商品・ロット・賞味期限」が同じものにまとめ、異なる場合は別の在庫として登録する。
 - **認証:** 必要（operator 以上）
 - **リクエスト Body:**
 
 ```json
 {
-  "session_id": "rs_01BBB",
-  "barcode": "4901234567890",
-  "quantity": 10,
-  "lot_number": "LOT-2026-001",
-  "expiry_date": "2027-03-31",
-  "location_id": "loc_01ZONE_A_01"
+  "lineId": "c2b1a7de-6a0f-4f0b-8f5e-7d1f9f6f3b21",
+  "scannedQty": 10,
+  "locationCode": "A-01-01-1",
+  "lotNumber": "LOT-2026-001",
+  "expiryDate": "2027-03-31"
 }
 ```
 
-- **レスポンス（成功 200）:**
+| フィールド | 必須 | 説明 |
+|-----------|:----:|------|
+| `lineId` | ○ | 入荷明細ID |
+| `scannedQty` | ○ | 今回の検品数（1以上の整数） |
+| `locationCode` | ○ | 格納先の棚コード |
+| `lotNumber` | ロット管理品のみ | ロット番号 |
+| `expiryDate` | 期限管理品のみ | 賞味期限（YYYY-MM-DD） |
+
+- **レスポンス（成功 200）:** `receivedQty` は明細の累計検品数、`orderStatus` は更新後の入荷ステータス
 
 ```json
-{
-  "receipt_line_id": "rl_01CCC",
-  "item": {
-    "id": "item_01XYZ",
-    "code": "ITM-001",
-    "name": "商品A"
-  },
-  "quantity": 10,
-  "lot_number": "LOT-2026-001",
-  "expiry_date": "2027-03-31",
-  "location": {
-    "id": "loc_01ZONE_A_01",
-    "code": "A-01-01"
-  },
-  "received_at": "2026-06-24T10:05:00Z",
-  "order_line": {
-    "id": "pol_01AAA",
-    "ordered_quantity": 50,
-    "total_received_quantity": 30
-  }
-}
+{ "success": true, "receivedQty": 30, "orderStatus": "in_progress" }
 ```
 
-- **レスポンス（エラー 404）:**
+- **レスポンス（エラー）:**
 
-```json
-{
-  "error": "バーコードに対応する品目が見つかりません",
-  "code": "ITEM_NOT_FOUND",
-  "details": { "barcode": "4901234567890" }
-}
-```
-
-- **備考:** バーコードは GS1-128 / QR コードに対応。在庫テーブルへの即時反映はトランザクション内で実行する。
+| ステータス | 条件 |
+|-----------|------|
+| 400 | 入力内容の形式誤り |
+| 403 | 権限がない |
+| 404 | 入荷明細がない |
+| 409 | 完了・キャンセル済みの入荷予定 |
+| 422 | 残数の超過、棚が存在しない・無効、ロットまたは賞味期限の未入力 |
 
 ---
 
-### API-009: 入荷完了
+### API-009: 入荷完了（不足あり）
 
 - **メソッド:** POST
-- **パス:** `/api/receiving/orders/[id]/complete`
-- **説明:** 入荷作業を完了する。ステータスを `completed` に変更し、在庫を確定する。
+- **パス:** `/api/receiving/[id]/complete`
+- **説明:** 残数がある入荷予定を、不足のまま `completed` に変更する。全商品が予定数に達した場合は、API-008 が自動で完了にするため呼び出し不要。
 - **認証:** 必要（operator 以上）
-- **リクエスト Body:**
-
-```json
-{
-  "session_id": "rs_01BBB",
-  "force": false
-}
-```
-
+- **リクエスト Body:** なし
 - **レスポンス（成功 200）:**
 
 ```json
-{
-  "order_id": "po_01HXYZ001",
-  "status": "completed",
-  "received_at": "2026-06-24T11:30:00Z",
-  "summary": {
-    "total_lines": 2,
-    "completed_lines": 2,
-    "shortage_lines": 0,
-    "total_received_quantity": 80
-  }
-}
+{ "success": true, "shortageLines": 1 }
 ```
 
-- **レスポンス（エラー 422）:**
-
-```json
-{
-  "error": "未入荷の明細があります。強制完了する場合は force: true を指定してください",
-  "code": "INCOMPLETE_LINES",
-  "details": {
-    "shortage_lines": [
-      { "item_id": "item_02ABC", "ordered": 30, "received": 20 }
-    ]
-  }
-}
-```
-
-- **備考:** `force: true` の場合は短納入として記録し完了処理を実行する。
+- **レスポンス（エラー）:** 403（権限がない）、404（入荷予定がない）、409（完了・キャンセル済み）、422（1点も検品していない）
+- **備考:** API-006（入荷予定の更新）では `completed` に変更できない。
 
 ---
 
@@ -720,6 +674,8 @@ Authorization: Bearer <JWT_TOKEN>
 
 ### API-014: ピッキングタスク生成
 
+> **状態:** 後続で対応。現在のハンディ端末画面（SC-033）は、タスクを使わず API-012・API-047・API-048 で動作する。
+
 - **メソッド:** POST
 - **パス:** `/api/shipping/orders/[id]/create-picking`
 - **説明:** 引当済み受注のピッキングタスクを生成する。ロケーション順に最適化したタスクリストを作成する。
@@ -755,6 +711,8 @@ Authorization: Bearer <JWT_TOKEN>
 ---
 
 ### API-015: ピッキングタスク取得（ハンディ端末用）
+
+> **状態:** 後続で対応。現在のハンディ端末画面（SC-033）は、タスクを使わず API-012・API-047・API-048 で動作する。
 
 - **メソッド:** GET
 - **パス:** `/api/shipping/picking/[taskId]`
@@ -809,6 +767,8 @@ Authorization: Bearer <JWT_TOKEN>
 ---
 
 ### API-016: ピッキングスキャン
+
+> **状態:** 後続で対応。現在のハンディ端末画面（SC-033）は、タスクを使わず API-012・API-047・API-048 で動作する。
 
 - **メソッド:** POST
 - **パス:** `/api/shipping/picking/[taskId]/scan`
@@ -903,6 +863,77 @@ Authorization: Bearer <JWT_TOKEN>
 ```
 
 - **備考:** 出荷確定と同時に在庫トランザクションを記録する。取消は不可（返品処理で対応）。
+
+---
+
+### API-047: ピッキング候補の在庫一覧取得
+
+- **メソッド:** GET
+- **パス:** `/api/shipping/[id]/picking?lineId={明細ID}`
+- **説明:** 出荷明細の品目について、ピッキングできる在庫を返す。PCのピッキング画面（SC-032）で使用する。
+- **認証:** 必要（operator 以上）
+- **並び順:** 期限切れでないものを先にし、期限の近い順、入荷の古い順、棚コード順。残数が0の在庫は返さない。
+- **期限切れの判定:** 期限の翌日（日本時間の0時）から期限切れとする。API-048 も同じ。
+- **入荷日:** `receivedDate` は、入荷日時を日本時間の日付にして返す。
+- **レスポンス（成功 200）:**
+
+```json
+[
+  {
+    "inventoryId": "5a0c9f0e-1c7b-4c0e-9a53-0d5f4f1f2a10",
+    "locationCode": "A-01-01-1",
+    "lotNumber": "L001",
+    "serialNumber": null,
+    "expiryDate": "2027-01-31",
+    "receivedDate": "2026-06-01",
+    "availableQty": 10,
+    "isExpired": false
+  }
+]
+```
+
+- **レスポンス（エラー）:** 400（明細IDの形式誤り）、404（出荷明細がない）
+
+---
+
+### API-048: ピッキング実績登録
+
+- **メソッド:** POST
+- **パス:** `/api/shipping/[id]/picking`
+- **説明:** 選択した在庫からピッキングした数量を登録する。在庫を減算し、在庫トランザクションを記録する。全明細が完了すると、出荷指示を `packed` に変更する。
+- **認証:** 必要（operator 以上）
+- **リクエスト Body:**
+
+```json
+{
+  "lineId": "c2b1a7de-6a0f-4f0b-8f5e-7d1f9f6f3b21",
+  "inventoryId": "5a0c9f0e-1c7b-4c0e-9a53-0d5f4f1f2a10",
+  "pickedQty": 10
+}
+```
+
+| フィールド | 説明 |
+|-----------|------|
+| `lineId` | 出荷明細ID |
+| `inventoryId` | 取り出す在庫のID（API-047 で取得）。棚とロットはこの在庫から決まる |
+| `pickedQty` | 今回ピッキングした数量 |
+
+- **レスポンス（成功 200）:** `pickedQty` は明細の累計ピッキング数
+
+```json
+{ "success": true, "pickedQty": 10 }
+```
+
+- **レスポンス（エラー）:**
+
+| ステータス | 条件 |
+|-----------|------|
+| 400 | 入力内容の形式誤り |
+| 404 | 出荷明細がない、または在庫が明細の品目・倉庫と一致しない |
+| 409 | 出荷済み・キャンセル済み、または在庫が同時に更新された |
+| 422 | 必要数の超過、在庫不足、期限切れの在庫 |
+
+- **備考:** 複数の在庫から取った場合、出荷明細の棚とロットには最後の分が残る。すべての内訳は在庫トランザクションで確認する。
 
 ---
 
@@ -1006,51 +1037,57 @@ Authorization: Bearer <JWT_TOKEN>
 
 - **メソッド:** POST
 - **パス:** `/api/inventory/move`
-- **説明:** 指定した在庫を別のロケーションへ移動する。
+- **説明:** 指定した在庫を別のロケーションへ移動する。ロット・シリアル番号・賞味期限・入荷日を引き継ぐ。
 - **認証:** 必要（operator 以上）
 - **リクエスト Body:**
 
 ```json
 {
-  "from_location_id": "loc_01ZONE_A_01",
-  "to_location_id": "loc_02ZONE_B_05",
-  "item_id": "item_01XYZ",
-  "lot_number": "LOT-2026-001",
+  "inventoryId": "5a0c9f0e-1c7b-4c0e-9a53-0d5f4f1f2a10",
+  "toLocationCode": "B-02-01-1",
   "quantity": 30,
-  "reason": "棚整理"
+  "note": "棚整理"
 }
 ```
 
+- **レスポンス（成功 200）:** `{ "success": true }`
+- **レスポンス（エラー）:**
+
+| ステータス | 条件 |
+|-----------|------|
+| 400 | 入力内容の形式誤り、移動元と移動先が同じ |
+| 403 | 権限がない |
+| 404 | 移動元の在庫がない |
+| 409 | 在庫が同時に更新された |
+| 422 | 有効在庫の不足、移動先の棚が存在しない・無効 |
+
+- **備考:** 在庫履歴に、移動元のマイナスと移動先のプラスの2件を記録する。
+
+---
+
+### API-049: 在庫明細の検索
+
+- **メソッド:** GET
+- **パス:** `/api/inventory/detail?q={検索語}`
+- **説明:** 棚単位の在庫を検索する。在庫移動画面（SC-041）で使用する。
+- **認証:** 必要（viewer 以上）
+- **検索条件:** 棚コード・バーコードは完全一致、商品コード・商品名は部分一致。有効在庫が1以上のものを、棚コード順に最大50件返す。
 - **レスポンス（成功 200）:**
 
 ```json
-{
-  "transaction_id": "txn_01III",
-  "type": "MOVE",
-  "item_id": "item_01XYZ",
-  "lot_number": "LOT-2026-001",
-  "quantity": 30,
-  "from_location": {
-    "id": "loc_01ZONE_A_01",
-    "code": "A-01-01"
-  },
-  "to_location": {
-    "id": "loc_02ZONE_B_05",
-    "code": "B-05-02"
-  },
-  "executed_at": "2026-06-24T14:00:00Z",
-  "operator": { "id": "usr_01HXYZ", "name": "山田 太郎" }
-}
-```
-
-- **レスポンス（エラー 422）:**
-
-```json
-{
-  "error": "移動元の在庫が不足しています",
-  "code": "INSUFFICIENT_STOCK",
-  "details": { "available": 20, "requested": 30 }
-}
+[
+  {
+    "id": "5a0c9f0e-1c7b-4c0e-9a53-0d5f4f1f2a10",
+    "itemCode": "ITM001",
+    "itemName": "商品A",
+    "unit": "個",
+    "locationCode": "A-01-01-1",
+    "lotNumber": "L001",
+    "serialNumber": null,
+    "expiryDate": "2027-01-31",
+    "availableQty": 100
+  }
+]
 ```
 
 ---
@@ -1096,6 +1133,52 @@ Authorization: Bearer <JWT_TOKEN>
 ```
 
 - **備考:** 在庫調整は監査ログに記録される。大幅な調整（差異 > 10%）は自動でアラートを生成する。
+
+---
+
+### API-050: 棚卸の作成
+
+- **メソッド:** POST
+- **パス:** `/api/stocktakes`
+- **説明:** 対象ゾーンの在庫から棚卸明細を作成し、実施中（`in_progress`）で登録する。
+- **認証:** 必要（operator 以上）
+- **リクエスト Body:** `{ "zone": "A", "targetDate": "2026-06-24" }`（`zone` が null の場合は全ゾーン）
+- **レスポンス（成功 201）:** `{ "id": "...", "lineCount": 60 }`
+- **レスポンス（エラー）:** 400（形式誤り）、403（権限がない）、409（同じ棚を含む棚卸が実施中）、422（対象の在庫がない）
+
+---
+
+### API-051: 棚卸カウントの記録
+
+- **メソッド:** POST
+- **パス:** `/api/stocktakes/[id]/count`
+- **説明:** 実棚数を記録する。帳簿数を記録時点の在庫数に更新する。確定までは何度でも記録し直せる。
+- **認証:** 必要（operator 以上）
+- **リクエスト Body:** `{ "lineId": "...", "countedQty": 98 }`
+- **レスポンス（成功 200）:** `{ "systemQty": 100, "countedQty": 98, "difference": -2 }`
+- **レスポンス（エラー）:** 400（形式誤り）、403（権限がない）、404（明細がない）、409（実施中ではない）
+
+---
+
+### API-052: 棚卸の確定
+
+- **メソッド:** POST
+- **パス:** `/api/stocktakes/[id]/complete`
+- **説明:** 差異を在庫に反映し、在庫履歴（`adjust`、参照元 `stocktake`）を記録して完了にする。
+- **認証:** 必要（manager 以上）
+- **レスポンス（成功 200）:** `{ "success": true, "adjustedLines": 2 }`
+- **レスポンス（エラー）:** 403（権限がない）、404（対象がない）、409（実施中ではない）、422（未カウントの明細がある、不足を在庫に反映できない）
+
+---
+
+### API-053: 棚卸の中止
+
+- **メソッド:** POST
+- **パス:** `/api/stocktakes/[id]/cancel`
+- **説明:** 在庫を変更せずに棚卸を中止する。
+- **認証:** 必要（manager 以上）
+- **レスポンス（成功 200）:** `{ "success": true }`
+- **レスポンス（エラー）:** 403（権限がない）、404（対象がない）、409（実施中ではない）
 
 ---
 
@@ -1150,54 +1233,26 @@ Authorization: Bearer <JWT_TOKEN>
 ### API-023: アラート一覧取得
 
 - **メソッド:** GET
-- **パス:** `/api/inventory/alerts`
-- **説明:** 安全在庫割れ・期限接近などのアラート一覧を取得する。
-- **認証:** 必要（viewer 以上）
-- **リクエスト Query:** `type`（任意: `BELOW_SAFETY_STOCK` / `EXPIRY_SOON`）、`page`（任意）
-- **レスポンス（成功 200）:**
+- **パス:** `/api/alerts`
+- **説明:** 在庫差異・期限・作業効率低下のアラートを、重要度の高い順に取得する。判定は SC-044 のとおり。
+- **認証:** 必要（viewer 以上）。`low_efficiency` は manager 以上にだけ返す
+- **レスポンス（成功 200）:** `target` は商品コードまたは作業者名
 
 ```json
-{
-  "data": [
-    {
-      "id": "alert_01KKK",
-      "type": "BELOW_SAFETY_STOCK",
-      "severity": "warning",
-      "item": {
-        "id": "item_03GHI",
-        "code": "ITM-003",
-        "name": "商品C"
-      },
-      "current_quantity": 45,
-      "safety_stock": 100,
-      "shortage": 55,
-      "created_at": "2026-06-24T08:00:00Z",
-      "acknowledged": false
-    },
-    {
-      "id": "alert_02LLL",
-      "type": "EXPIRY_SOON",
-      "severity": "critical",
-      "item": {
-        "id": "item_04JKL",
-        "code": "ITM-004",
-        "name": "商品D"
-      },
-      "lot_number": "LOT-2026-000",
-      "expiry_date": "2026-06-30",
-      "days_until_expiry": 6,
-      "quantity": 200,
-      "created_at": "2026-06-24T08:00:00Z",
-      "acknowledged": false
-    }
-  ],
-  "meta": {
-    "total": 8,
-    "page": 1,
-    "per_page": 20,
-    "total_pages": 1
+[
+  {
+    "type": "expiry",
+    "severity": "critical",
+    "target": "ITM004",
+    "message": "商品D [LOT-2026-000]: 賞味期限 期限切れ"
+  },
+  {
+    "type": "low_efficiency",
+    "severity": "warning",
+    "target": "山田 太郎",
+    "message": "作業効率 25.0% 低下（現在: 9/h, 基準: 12/h）"
   }
-}
+]
 ```
 
 ---
@@ -1206,42 +1261,7 @@ Authorization: Bearer <JWT_TOKEN>
 
 ### API-024: ロケーション一覧取得
 
-- **メソッド:** GET
-- **パス:** `/api/locations`
-- **説明:** ロケーション（棚・ゾーン）の一覧を取得する。ゾーン ID でフィルタリング可能。
-- **認証:** 必要（viewer 以上）
-- **リクエスト Query:** `zone_id`（任意）、`status`（任意: `active` / `inactive`）、`page`（任意）
-- **レスポンス（成功 200）:**
-
-```json
-{
-  "data": [
-    {
-      "id": "loc_01ZONE_A_01",
-      "code": "A-01-01",
-      "zone": {
-        "id": "zone_01A",
-        "name": "ゾーンA",
-        "temperature": "常温"
-      },
-      "aisle": "01",
-      "shelf": "01",
-      "bin": null,
-      "capacity": 100,
-      "current_quantity": 80,
-      "utilization_rate": 0.80,
-      "status": "active",
-      "storage_conditions": ["常温", "乾燥"]
-    }
-  ],
-  "meta": {
-    "total": 200,
-    "page": 1,
-    "per_page": 20,
-    "total_pages": 10
-  }
-}
-```
+- **状態:** 後続で対応（SC-050 はサーバー側でDBから直接取得する）
 
 ---
 
@@ -1255,71 +1275,24 @@ Authorization: Bearer <JWT_TOKEN>
 
 ```json
 {
-  "code": "A-01-02",
-  "zone_id": "zone_01A",
+  "code": "A-01-02-1",
+  "zone": "A",
   "aisle": "01",
-  "shelf": "02",
-  "bin": null,
-  "capacity": 100,
-  "storage_conditions": ["常温", "乾燥"],
-  "note": "重量物専用棚"
+  "bay": "02",
+  "level": "1",
+  "locationType": "picking",
+  "capacityWeightG": 50000
 }
 ```
 
-- **レスポンス（成功 201）:**
-
-```json
-{
-  "id": "loc_02ZONE_A_02",
-  "code": "A-01-02",
-  "zone_id": "zone_01A",
-  "capacity": 100,
-  "current_quantity": 0,
-  "status": "active",
-  "created_at": "2026-06-24T10:00:00Z"
-}
-```
+- **レスポンス（成功 201）:** 登録したロケーション
+- **レスポンス（エラー）:** 400（形式誤り）、403（権限がない）、409（棚コードの重複）
 
 ---
 
 ### API-026: ロケーション詳細取得
 
-- **メソッド:** GET
-- **パス:** `/api/locations/[id]`
-- **説明:** 指定したロケーションの詳細情報を取得する。現在の在庫情報を含む。
-- **認証:** 必要（viewer 以上）
-- **レスポンス（成功 200）:**
-
-```json
-{
-  "id": "loc_01ZONE_A_01",
-  "code": "A-01-01",
-  "zone": {
-    "id": "zone_01A",
-    "name": "ゾーンA",
-    "temperature": "常温"
-  },
-  "aisle": "01",
-  "shelf": "01",
-  "capacity": 100,
-  "current_quantity": 80,
-  "utilization_rate": 0.80,
-  "status": "active",
-  "storage_conditions": ["常温", "乾燥"],
-  "inventories": [
-    {
-      "item": { "id": "item_01XYZ", "code": "ITM-001", "name": "商品A" },
-      "lot_number": "LOT-2026-001",
-      "expiry_date": "2027-03-31",
-      "quantity": 80,
-      "reserved_quantity": 20
-    }
-  ],
-  "note": null,
-  "created_at": "2026-01-01T00:00:00Z",
-  "updated_at": "2026-06-24T11:30:00Z"
-}
-```
+- **状態:** 後続で対応
 
 ---
 
@@ -1327,61 +1300,17 @@ Authorization: Bearer <JWT_TOKEN>
 
 - **メソッド:** PUT
 - **パス:** `/api/locations/[id]`
-- **説明:** ロケーション情報（キャパシティ・保管条件・ステータス等）を更新する。
+- **説明:** ロケーションの属性と有効・無効を更新する。棚コードは変更できない。
 - **認証:** 必要（manager 以上）
-- **リクエスト Body:**
-
-```json
-{
-  "capacity": 120,
-  "storage_conditions": ["常温", "乾燥", "防虫"],
-  "status": "active",
-  "note": "更新: キャパシティ拡張"
-}
-```
-
-- **レスポンス（成功 200）:** 更新後のロケーション詳細（API-026 と同形式）
+- **リクエスト Body:** API-025 の `code` を除く全項目と `isActive`（boolean）
+- **レスポンス（成功 200）:** 更新後のロケーション
+- **レスポンス（エラー）:** 400（形式誤り）、403（権限がない）、404（対象がない）、422（在庫がある棚の無効化）
 
 ---
 
 ### API-028: 空きロケーション一覧取得
 
-- **メソッド:** GET
-- **パス:** `/api/locations/available`
-- **説明:** 在庫保管可能な空き（または余裕のある）ロケーション一覧を取得する。アイテムの保管条件に合わせた絞り込みをサポート。
-- **認証:** 必要（operator 以上）
-- **リクエスト Query:**
-
-| パラメータ | 型 | 必須 | 説明 |
-|-----------|-----|------|------|
-| `item_id` | string | 任意 | 保管条件絞り込み用の品目 ID |
-| `min_capacity` | integer | 任意 | 必要な最低空き容量 |
-| `zone_id` | string | 任意 | ゾーン絞り込み |
-
-- **レスポンス（成功 200）:**
-
-```json
-{
-  "data": [
-    {
-      "id": "loc_05ZONE_A_05",
-      "code": "A-05-01",
-      "zone": { "id": "zone_01A", "name": "ゾーンA" },
-      "capacity": 100,
-      "current_quantity": 10,
-      "available_capacity": 90,
-      "utilization_rate": 0.10,
-      "storage_conditions": ["常温", "乾燥"]
-    }
-  ],
-  "meta": {
-    "total": 35,
-    "page": 1,
-    "per_page": 20,
-    "total_pages": 2
-  }
-}
-```
+- **状態:** 後続で対応（入荷検品の推奨ロケーションは SC-022 のルールで決める）
 
 ---
 
@@ -1390,317 +1319,140 @@ Authorization: Bearer <JWT_TOKEN>
 ### API-029: 品目一覧取得
 
 - **メソッド:** GET
-- **パス:** `/api/master/items`
-- **説明:** 品目マスタの一覧を取得する。
+- **パス:** `/api/items`
+- **説明:** 有効な品目の一覧を取得する。
 - **認証:** 必要（viewer 以上）
-- **リクエスト Query:** `category_id`（任意）、`keyword`（任意: コード・名称検索）、`page`（任意）
-- **レスポンス（成功 200）:**
-
-```json
-{
-  "data": [
-    {
-      "id": "item_01XYZ",
-      "code": "ITM-001",
-      "name": "商品A",
-      "name_kana": "ショウヒンA",
-      "category": { "id": "cat_01", "name": "カテゴリA" },
-      "unit": "個",
-      "barcode": "4901234567890",
-      "safety_stock": 100,
-      "storage_conditions": ["常温", "乾燥"],
-      "expiry_management": true,
-      "lot_management": true,
-      "status": "active",
-      "created_at": "2026-01-01T00:00:00Z"
-    }
-  ],
-  "meta": {
-    "total": 80,
-    "page": 1,
-    "per_page": 20,
-    "total_pages": 4
-  }
-}
-```
+- **リクエスト Query:** `q`（任意: コード・名称検索）、`category`（任意）、`page`（任意）、`limit`（任意: 最大100）
+- **レスポンス（成功 200）:** `{ "data": [品目], "total": 80, "page": 1, "limit": 20, "totalPages": 4 }`
 
 ---
 
 ### API-030: 品目登録
 
 - **メソッド:** POST
-- **パス:** `/api/master/items`
+- **パス:** `/api/items`
 - **説明:** 新規品目マスタを登録する。
 - **認証:** 必要（manager 以上）
 - **リクエスト Body:**
 
 ```json
 {
-  "code": "ITM-100",
+  "code": "ITM100",
   "name": "新商品Z",
-  "name_kana": "シンショウヒンZ",
-  "category_id": "cat_02",
+  "nameKana": "シンショウヒンZ",
+  "category": "ケーブル",
   "unit": "箱",
+  "weightG": 500,
   "barcode": "4900000000001",
-  "safety_stock": 50,
-  "storage_conditions": ["冷蔵"],
-  "expiry_management": true,
-  "lot_management": true,
-  "expiry_alert_days": 30,
-  "note": "冷蔵品のため2〜8℃で保管"
+  "lotManaged": true,
+  "expiryManaged": true,
+  "reorderPoint": 50,
+  "reorderQty": 100,
+  "unitPrice": 980
 }
 ```
 
-- **レスポンス（成功 201）:** 登録後の品目詳細（API-031 と同形式）
-- **レスポンス（エラー 409）:**
-
-```json
-{
-  "error": "同じ品目コードが既に存在します",
-  "code": "DUPLICATE_CODE"
-}
-```
+- **レスポンス（成功 201）:** 登録した品目
+- **レスポンス（エラー）:** 400（形式誤り）、403（権限がない）、409（商品コードの重複）
 
 ---
 
 ### API-031: 品目詳細取得
 
-- **メソッド:** GET
-- **パス:** `/api/master/items/[id]`
-- **説明:** 指定した品目の詳細情報を取得する。
-- **認証:** 必要（viewer 以上）
-- **レスポンス（成功 200）:**
-
-```json
-{
-  "id": "item_01XYZ",
-  "code": "ITM-001",
-  "name": "商品A",
-  "name_kana": "ショウヒンA",
-  "category": { "id": "cat_01", "name": "カテゴリA" },
-  "unit": "個",
-  "barcode": "4901234567890",
-  "safety_stock": 100,
-  "storage_conditions": ["常温", "乾燥"],
-  "expiry_management": true,
-  "lot_management": true,
-  "expiry_alert_days": 60,
-  "status": "active",
-  "note": null,
-  "current_stock": 250,
-  "created_at": "2026-01-01T00:00:00Z",
-  "updated_at": "2026-06-20T09:00:00Z"
-}
-```
+- **状態:** 後続で対応
 
 ---
 
 ### API-032: 品目更新
 
 - **メソッド:** PUT
-- **パス:** `/api/master/items/[id]`
-- **説明:** 品目マスタ情報を更新する。
+- **パス:** `/api/items/[id]`
+- **説明:** 品目マスタの内容と有効・無効を更新する。商品コードは変更できない。
 - **認証:** 必要（manager 以上）
-- **リクエスト Body:** 変更対象フィールドのみ指定（部分更新）
-
-```json
-{
-  "safety_stock": 150,
-  "expiry_alert_days": 90,
-  "note": "安全在庫引き上げ"
-}
-```
-
-- **レスポンス（成功 200）:** 更新後の品目詳細（API-031 と同形式）
+- **リクエスト Body:** API-030 の `code` を除く全項目と `isActive`（boolean）
+- **レスポンス（成功 200）:** 更新後の品目
+- **レスポンス（エラー）:** 400（形式誤り）、403（権限がない）、404（対象がない）、422（在庫がある品目の無効化）
 
 ---
 
 ### API-033: 品目削除
 
-- **メソッド:** DELETE
-- **パス:** `/api/master/items/[id]`
-- **説明:** 品目マスタを削除する。在庫が存在する場合は削除不可（論理削除で無効化）。
-- **認証:** 必要（admin）
-- **レスポンス（成功 200）:**
-
-```json
-{
-  "message": "品目を削除しました",
-  "deleted": true
-}
-```
-
-- **レスポンス（エラー 422）:**
-
-```json
-{
-  "error": "在庫が存在するため削除できません。ステータスを無効化してください",
-  "code": "HAS_STOCK"
-}
-```
+- **状態:** 廃止。履歴を残すため削除せず、API-032 の `isActive: false` で無効化する
 
 ---
 
 ### API-034: 取引先一覧取得
 
 - **メソッド:** GET
-- **パス:** `/api/master/partners`
-- **説明:** 取引先（仕入先・得意先）マスタの一覧を取得する。
+- **パス:** `/api/partners`
+- **説明:** 有効な取引先（仕入先・得意先）の一覧を取得する。
 - **認証:** 必要（viewer 以上）
-- **リクエスト Query:** `type`（任意: `supplier` / `customer`）、`keyword`（任意）、`page`（任意）
-- **レスポンス（成功 200）:**
-
-```json
-{
-  "data": [
-    {
-      "id": "partner_01ABC",
-      "code": "SUP-001",
-      "name": "株式会社サプライヤー",
-      "type": "supplier",
-      "contact_email": "order@supplier.co.jp",
-      "contact_phone": "03-1234-5678",
-      "address": "東京都千代田区1-1-1",
-      "status": "active"
-    }
-  ],
-  "meta": {
-    "total": 25,
-    "page": 1,
-    "per_page": 20,
-    "total_pages": 2
-  }
-}
-```
+- **リクエスト Query:** `type`（任意: `supplier` / `customer`。両方の取引先も含む）、`q`（任意: コード・名称検索）、`page`（任意）、`limit`（任意: 最大100）
+- **レスポンス（成功 200）:** API-029 と同じ形式
 
 ---
 
 ### API-035: 取引先登録
 
 - **メソッド:** POST
-- **パス:** `/api/master/partners`
+- **パス:** `/api/partners`
 - **説明:** 新規取引先を登録する。
 - **認証:** 必要（manager 以上）
 - **リクエスト Body:**
 
 ```json
 {
-  "code": "SUP-010",
+  "code": "SUP010",
   "name": "新規仕入先株式会社",
   "type": "supplier",
-  "contact_email": "contact@newsupplier.co.jp",
-  "contact_phone": "06-9876-5432",
+  "postalCode": "530-0001",
   "address": "大阪府大阪市北区1-2-3",
-  "note": "月末締め翌月払い"
+  "tel": "06-9876-5432",
+  "email": "contact@newsupplier.example.com",
+  "contactName": "担当 花子"
 }
 ```
 
-- **レスポンス（成功 201）:** 登録後の取引先詳細（API-036 と同形式）
+- **レスポンス（成功 201）:** 登録した取引先
+- **レスポンス（エラー）:** 400（形式誤り）、403（権限がない）、409（取引先コードの重複）
 
 ---
 
 ### API-036: 取引先詳細取得
 
-- **メソッド:** GET
-- **パス:** `/api/master/partners/[id]`
-- **説明:** 指定した取引先の詳細情報を取得する。
-- **認証:** 必要（viewer 以上）
-- **レスポンス（成功 200）:**
-
-```json
-{
-  "id": "partner_01ABC",
-  "code": "SUP-001",
-  "name": "株式会社サプライヤー",
-  "type": "supplier",
-  "contact_email": "order@supplier.co.jp",
-  "contact_phone": "03-1234-5678",
-  "address": "東京都千代田区1-1-1",
-  "status": "active",
-  "note": null,
-  "transaction_count": 42,
-  "created_at": "2026-01-01T00:00:00Z",
-  "updated_at": "2026-06-01T00:00:00Z"
-}
-```
+- **状態:** 後続で対応
 
 ---
 
 ### API-037: 取引先更新
 
 - **メソッド:** PUT
-- **パス:** `/api/master/partners/[id]`
-- **説明:** 取引先マスタ情報を更新する。
+- **パス:** `/api/partners/[id]`
+- **説明:** 取引先マスタの内容と有効・無効を更新する。取引先コードは変更できない。
 - **認証:** 必要（manager 以上）
-- **リクエスト Body:** 変更対象フィールドのみ指定
-
-```json
-{
-  "contact_email": "new-order@supplier.co.jp",
-  "contact_phone": "03-9999-0000"
-}
-```
-
-- **レスポンス（成功 200）:** 更新後の取引先詳細（API-036 と同形式）
+- **リクエスト Body:** API-035 の `code` を除く全項目と `isActive`（boolean）
+- **レスポンス（成功 200）:** 更新後の取引先
+- **レスポンス（エラー）:** 400（形式誤り）、403（権限がない）、404（対象がない）、422（未完了の入荷予定・出荷指示がある取引先の無効化）
 
 ---
 
 ### API-038: 取引先削除
 
-- **メソッド:** DELETE
-- **パス:** `/api/master/partners/[id]`
-- **説明:** 取引先を削除する（論理削除）。進行中の取引がある場合は削除不可。
-- **認証:** 必要（admin）
-- **レスポンス（成功 200）:**
-
-```json
-{
-  "message": "取引先を削除しました",
-  "deleted": true
-}
-```
+- **状態:** 廃止。API-037 の `isActive: false` で無効化する
 
 ---
 
 ### API-039: ユーザー一覧取得
 
-- **メソッド:** GET
-- **パス:** `/api/master/users`
-- **説明:** システムユーザーの一覧を取得する。
-- **認証:** 必要（manager 以上）
-- **リクエスト Query:** `role`（任意）、`status`（任意）、`page`（任意）
-- **レスポンス（成功 200）:**
-
-```json
-{
-  "data": [
-    {
-      "id": "usr_01HXYZ",
-      "name": "山田 太郎",
-      "email": "yamada@example.com",
-      "role": "operator",
-      "warehouse_id": "wh_01ABCD",
-      "status": "active",
-      "last_login_at": "2026-06-24T09:00:00Z",
-      "created_at": "2026-01-15T00:00:00Z"
-    }
-  ],
-  "meta": {
-    "total": 12,
-    "page": 1,
-    "per_page": 20,
-    "total_pages": 1
-  }
-}
-```
+- **状態:** 後続で対応（SC-062 はサーバー側でDBから直接取得する）
 
 ---
 
 ### API-040: ユーザー登録
 
 - **メソッド:** POST
-- **パス:** `/api/master/users`
-- **説明:** 新規ユーザーを登録する。初期パスワードをメールで送信する。
+- **パス:** `/api/users`
+- **説明:** 新規ユーザーを登録する。初期パスワードは admin が指定する。
 - **認証:** 必要（admin）
 - **リクエスト Body:**
 
@@ -1708,93 +1460,38 @@ Authorization: Bearer <JWT_TOKEN>
 {
   "name": "佐藤 次郎",
   "email": "sato@example.com",
+  "password": "（8〜72文字、英字・数字・記号を含む）",
   "role": "operator",
-  "warehouse_id": "wh_01ABCD"
+  "warehouseId": "00000000-0000-0000-0000-000000000010"
 }
 ```
 
-- **レスポンス（成功 201）:**
-
-```json
-{
-  "id": "usr_02MMM",
-  "name": "佐藤 次郎",
-  "email": "sato@example.com",
-  "role": "operator",
-  "warehouse_id": "wh_01ABCD",
-  "status": "active",
-  "created_at": "2026-06-24T10:00:00Z"
-}
-```
+- **レスポンス（成功 201）:** 登録したユーザー（パスワードは含めない）
+- **レスポンス（エラー）:** 400（形式誤り）、403（権限がない）、409（メールアドレスの重複）、422（プランのユーザー数上限、倉庫が存在しない）
 
 ---
 
 ### API-041: ユーザー詳細取得
 
-- **メソッド:** GET
-- **パス:** `/api/master/users/[id]`
-- **説明:** 指定したユーザーの詳細情報を取得する。
-- **認証:** 必要（manager 以上 / 本人は自分自身を参照可能）
-- **レスポンス（成功 200）:**
-
-```json
-{
-  "id": "usr_01HXYZ",
-  "name": "山田 太郎",
-  "email": "yamada@example.com",
-  "role": "operator",
-  "warehouse": { "id": "wh_01ABCD", "name": "東京倉庫" },
-  "status": "active",
-  "last_login_at": "2026-06-24T09:00:00Z",
-  "created_at": "2026-01-15T00:00:00Z",
-  "updated_at": "2026-06-01T00:00:00Z"
-}
-```
+- **状態:** 後続で対応
 
 ---
 
 ### API-042: ユーザー更新
 
 - **メソッド:** PUT
-- **パス:** `/api/master/users/[id]`
-- **説明:** ユーザー情報を更新する。ロール変更は admin のみ可能。
-- **認証:** 必要（admin / manager）
-- **リクエスト Body:**
-
-```json
-{
-  "name": "山田 太郎（更新）",
-  "role": "manager"
-}
-```
-
-- **レスポンス（成功 200）:** 更新後のユーザー詳細（API-041 と同形式）
+- **パス:** `/api/users/[id]`
+- **説明:** ユーザーの名前・ロール・担当倉庫・有効/無効を更新する。`password` を指定した場合だけパスワードも変更する。
+- **認証:** 必要（admin）
+- **リクエスト Body:** `name`、`role`、`warehouseId`、`isActive`、`password`（任意）
+- **レスポンス（成功 200）:** 更新後のユーザー（パスワードは含めない）
+- **レスポンス（エラー）:** 400（形式誤り）、403（権限がない）、404（対象がない）、422（自分自身のロール変更・無効化、プランのユーザー数上限、倉庫が存在しない）
 
 ---
 
 ### API-043: ユーザー削除
 
-- **メソッド:** DELETE
-- **パス:** `/api/master/users/[id]`
-- **説明:** ユーザーを削除する（論理削除・無効化）。自分自身の削除は不可。
-- **認証:** 必要（admin）
-- **レスポンス（成功 200）:**
-
-```json
-{
-  "message": "ユーザーを削除しました",
-  "deleted": true
-}
-```
-
-- **レスポンス（エラー 403）:**
-
-```json
-{
-  "error": "自分自身は削除できません",
-  "code": "CANNOT_DELETE_SELF"
-}
-```
+- **状態:** 廃止。API-042 の `isActive: false` で無効化する
 
 ---
 
@@ -1937,6 +1634,35 @@ Authorization: Bearer <JWT_TOKEN>
 
 ---
 
+### API-054: 請求明細取得
+
+- **メソッド:** GET
+- **パス:** `/api/billing`
+- **説明:** ログインユーザーの担当倉庫について、月次の請求明細を集計する。集計ルールは SC-063 のとおり。
+- **認証:** 必要（manager 以上）
+- **リクエスト Query:** `year`・`month`（任意: 省略時は当月）、`format`（任意: `csv` を指定するとCSVを返す）
+- **レスポンス（成功 200）:**
+
+```json
+{
+  "year": 2026,
+  "month": 6,
+  "isPartial": false,
+  "storageLocationDays": 300,
+  "inboundLines": 40,
+  "outboundLines": 120,
+  "storageFee": 3000,
+  "inboundFee": 2000,
+  "outboundFee": 9600,
+  "total": 14600
+}
+```
+
+- **レスポンス（エラー）:** 400（年月の誤り、未来の月）、403（権限がない）
+- **備考:** CSVは UTF-8（BOM付き）で、項目・数量・単位・単価・金額の列を出力する。
+
+---
+
 ## WebSocket API
 
 ### WS-001: ダッシュボードリアルタイム更新
@@ -2056,8 +1782,8 @@ Authorization: Bearer <JWT_TOKEN>
 | API-005 | GET | `/api/receiving/orders/[id]` | 発注詳細取得 | operator 以上 |
 | API-006 | PUT | `/api/receiving/orders/[id]` | 発注更新 | operator 以上 |
 | API-007 | POST | `/api/receiving/orders/[id]/start` | 入荷開始 | operator 以上 |
-| API-008 | POST | `/api/receiving/orders/[id]/receive` | 入荷スキャン登録 | operator 以上 |
-| API-009 | POST | `/api/receiving/orders/[id]/complete` | 入荷完了 | operator 以上 |
+| API-008 | POST | `/api/receiving/[id]/inspect` | 入荷検品登録 | operator 以上 |
+| API-009 | POST | `/api/receiving/[id]/complete` | 入荷完了（不足あり） | operator 以上 |
 | API-010 | GET | `/api/shipping/orders` | 受注一覧取得 | operator 以上 |
 | API-011 | POST | `/api/shipping/orders` | 受注登録 | operator 以上 |
 | API-012 | GET | `/api/shipping/orders/[id]` | 受注詳細取得 | operator 以上 |
@@ -2071,29 +1797,37 @@ Authorization: Bearer <JWT_TOKEN>
 | API-020 | POST | `/api/inventory/move` | 在庫移動 | operator 以上 |
 | API-021 | POST | `/api/inventory/adjust` | 在庫調整 | manager 以上 |
 | API-022 | GET | `/api/inventory/transactions` | 在庫トランザクション履歴取得 | viewer 以上 |
-| API-023 | GET | `/api/inventory/alerts` | アラート一覧取得 | viewer 以上 |
-| API-024 | GET | `/api/locations` | ロケーション一覧取得 | viewer 以上 |
+| API-023 | GET | `/api/alerts` | アラート一覧取得 | viewer 以上 |
+| API-024 | GET | `/api/locations` | ロケーション一覧取得（後続） | viewer 以上 |
 | API-025 | POST | `/api/locations` | ロケーション登録 | manager 以上 |
-| API-026 | GET | `/api/locations/[id]` | ロケーション詳細取得 | viewer 以上 |
+| API-026 | GET | `/api/locations/[id]` | ロケーション詳細取得（後続） | viewer 以上 |
 | API-027 | PUT | `/api/locations/[id]` | ロケーション更新 | manager 以上 |
-| API-028 | GET | `/api/locations/available` | 空きロケーション一覧取得 | operator 以上 |
-| API-029 | GET | `/api/master/items` | 品目一覧取得 | viewer 以上 |
-| API-030 | POST | `/api/master/items` | 品目登録 | manager 以上 |
-| API-031 | GET | `/api/master/items/[id]` | 品目詳細取得 | viewer 以上 |
-| API-032 | PUT | `/api/master/items/[id]` | 品目更新 | manager 以上 |
-| API-033 | DELETE | `/api/master/items/[id]` | 品目削除 | admin |
-| API-034 | GET | `/api/master/partners` | 取引先一覧取得 | viewer 以上 |
-| API-035 | POST | `/api/master/partners` | 取引先登録 | manager 以上 |
-| API-036 | GET | `/api/master/partners/[id]` | 取引先詳細取得 | viewer 以上 |
-| API-037 | PUT | `/api/master/partners/[id]` | 取引先更新 | manager 以上 |
-| API-038 | DELETE | `/api/master/partners/[id]` | 取引先削除 | admin |
-| API-039 | GET | `/api/master/users` | ユーザー一覧取得 | manager 以上 |
-| API-040 | POST | `/api/master/users` | ユーザー登録 | admin |
-| API-041 | GET | `/api/master/users/[id]` | ユーザー詳細取得 | manager 以上 |
-| API-042 | PUT | `/api/master/users/[id]` | ユーザー更新 | admin / manager |
-| API-043 | DELETE | `/api/master/users/[id]` | ユーザー削除 | admin |
+| API-028 | GET | `/api/locations/available` | 空きロケーション一覧取得（後続） | operator 以上 |
+| API-029 | GET | `/api/items` | 品目一覧取得 | viewer 以上 |
+| API-030 | POST | `/api/items` | 品目登録 | manager 以上 |
+| API-031 | GET | `/api/items/[id]` | 品目詳細取得（後続） | viewer 以上 |
+| API-032 | PUT | `/api/items/[id]` | 品目更新・無効化 | manager 以上 |
+| API-033 | - | - | 品目削除（廃止） | - |
+| API-034 | GET | `/api/partners` | 取引先一覧取得 | viewer 以上 |
+| API-035 | POST | `/api/partners` | 取引先登録 | manager 以上 |
+| API-036 | GET | `/api/partners/[id]` | 取引先詳細取得（後続） | viewer 以上 |
+| API-037 | PUT | `/api/partners/[id]` | 取引先更新・無効化 | manager 以上 |
+| API-038 | - | - | 取引先削除（廃止） | - |
+| API-039 | GET | `/api/users` | ユーザー一覧取得（後続） | admin |
+| API-040 | POST | `/api/users` | ユーザー登録 | admin |
+| API-041 | GET | `/api/users/[id]` | ユーザー詳細取得（後続） | admin |
+| API-042 | PUT | `/api/users/[id]` | ユーザー更新・無効化 | admin |
+| API-043 | - | - | ユーザー削除（廃止） | - |
 | API-044 | GET | `/api/reports/kpi/daily` | 当日 KPI 取得 | viewer 以上 |
 | API-045 | GET | `/api/reports/kpi/trends` | KPI 推移グラフ用データ取得 | viewer 以上 |
 | API-046 | GET | `/api/reports/operations` | 作業実績レポート取得 | manager 以上 |
+| API-047 | GET | `/api/shipping/[id]/picking` | ピッキング候補の在庫一覧取得 | operator 以上 |
+| API-048 | POST | `/api/shipping/[id]/picking` | ピッキング実績登録 | operator 以上 |
+| API-049 | GET | `/api/inventory/detail` | 在庫明細の検索 | viewer 以上 |
+| API-050 | POST | `/api/stocktakes` | 棚卸の作成 | operator 以上 |
+| API-051 | POST | `/api/stocktakes/[id]/count` | 棚卸カウントの記録 | operator 以上 |
+| API-052 | POST | `/api/stocktakes/[id]/complete` | 棚卸の確定 | manager 以上 |
+| API-053 | POST | `/api/stocktakes/[id]/cancel` | 棚卸の中止 | manager 以上 |
+| API-054 | GET | `/api/billing` | 請求明細取得・CSV出力 | manager 以上 |
 | WS-001 | WS | `ws://host/ws/dashboard` | ダッシュボードリアルタイム更新 | 全ロール |
 | WS-002 | WS | `ws://host/ws/picking/[taskId]` | ピッキング進捗リアルタイム更新 | operator 以上 |

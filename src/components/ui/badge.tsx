@@ -49,3 +49,14 @@ export function ShippingStatusBadge({ status }: { status: string }) {
   const { label, variant } = map[status] ?? { label: status, variant: 'default' };
   return <Badge variant={variant}>{label}</Badge>;
 }
+
+export function StocktakeStatusBadge({ status }: { status: string }) {
+  const map: Record<string, { label: string; variant: Variant }> = {
+    draft: { label: '未開始', variant: 'outline' },
+    in_progress: { label: '実施中', variant: 'info' },
+    completed: { label: '完了', variant: 'success' },
+    cancelled: { label: '中止', variant: 'danger' },
+  };
+  const { label, variant } = map[status] ?? { label: status, variant: 'default' };
+  return <Badge variant={variant}>{label}</Badge>;
+}

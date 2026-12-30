@@ -23,7 +23,8 @@ declare module 'next-auth' {
   }
 }
 
-declare module 'next-auth/jwt' {
+// next-auth/jwt は @auth/core/jwt の再エクスポートのため、定義元のモジュールを拡張する
+declare module '@auth/core/jwt' {
   interface JWT {
     id: string;
     tenantId: string;
