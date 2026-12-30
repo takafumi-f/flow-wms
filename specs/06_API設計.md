@@ -1005,6 +1005,28 @@ NextAuth が発行する署名付きの Cookie（JWT）で認証する。
 
 ---
 
+### API-061: ピッキングリストの印刷
+
+- **メソッド:** GET
+- **パス:** `/api/shipping/[id]/picking-list`
+- **説明:** まだピッキングしていない分のピッキングリストを、PDFで返す。内容は SC-036 のとおり。
+- **認証:** 必要（operator 以上）
+- **レスポンス（成功 200）:** PDF（`application/pdf`）
+- **レスポンス（エラー）:** 404（出荷指示がない）、422（ピッキングが完了している、またはキャンセル済み）
+
+---
+
+### API-062: 納品書の印刷
+
+- **メソッド:** GET
+- **パス:** `/api/shipping/[id]/delivery-note`
+- **説明:** 納品書をPDFで返す。内容は SC-036 のとおり。
+- **認証:** 必要（viewer 以上）
+- **レスポンス（成功 200）:** PDF（`application/pdf`）
+- **レスポンス（エラー）:** 404（出荷指示がない）、422（ピッキングが完了していない、またはキャンセル済み）
+
+---
+
 ## 在庫管理 API
 
 ### API-018: 在庫一覧取得
@@ -1961,5 +1983,7 @@ NextAuth が発行する署名付きの Cookie（JWT）で認証する。
 | API-058 | PUT | `/api/account/password` | パスワード変更 | viewer 以上 |
 | API-059 | POST | `/api/items/import` | 品目の一括取込（CSV） | manager 以上 |
 | API-060 | POST | `/api/receiving/import` | 入荷予定の一括取込（CSV） | operator 以上 |
+| API-061 | GET | `/api/shipping/[id]/picking-list` | ピッキングリストの印刷（PDF） | operator 以上 |
+| API-062 | GET | `/api/shipping/[id]/delivery-note` | 納品書の印刷（PDF） | viewer 以上 |
 | WS-001 | WS | `ws://host/ws/dashboard` | ダッシュボードリアルタイム更新 | 全ロール |
 | WS-002 | WS | `ws://host/ws/picking/[taskId]` | ピッキング進捗リアルタイム更新 | operator 以上 |
