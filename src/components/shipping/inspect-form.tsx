@@ -80,7 +80,6 @@ export function InspectForm({
       });
       if (res.ok) {
         router.push(`/shipping/${orderId}`);
-        router.refresh();
         return;
       }
       const data = await res.json().catch(() => null);

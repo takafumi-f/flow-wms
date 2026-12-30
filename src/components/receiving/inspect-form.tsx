@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import type { InspectionLine } from '@/lib/receiving';
+import { getTokyoDate } from '@/lib/utils/date';
 import {
   findLineByCode,
   getInspectionError,
@@ -26,10 +27,6 @@ interface FormState {
   expiryDate: string;
   locationCode: string;
   quantity: string;
-}
-
-function today(): string {
-  return new Date().toLocaleDateString('sv-SE');
 }
 
 export function ReceivingInspectForm({
@@ -124,7 +121,7 @@ export function ReceivingInspectForm({
       return;
     }
     if (
-      expiryDate && expiryDate < today() &&
+      expiryDate && expiryDate < getTokyoDate() &&
       !window.confirm('期限切れの商品です。このまま登録しますか？')
     ) return;
 
@@ -164,7 +161,9 @@ export function ReceivingInspectForm({
       if (!res.ok) {
         setSubmitError(data?.error ?? '登録に失敗しました');
       } else if (onSuccess(data ?? {})) {
+        // 移動先の画面が最新の内容を取得するため、ここでは refresh しない
         router.push(doneHref);
+        return;
       }
       // 他の人が検品を進めている場合もあるため、失敗時も最新の状態に更新する
       router.refresh();
