@@ -674,6 +674,8 @@ Authorization: Bearer <JWT_TOKEN>
 
 ### API-014: ピッキングタスク生成
 
+> **状態:** 後続で対応。現在のハンディ端末画面（SC-033）は、タスクを使わず API-012・API-047・API-048 で動作する。
+
 - **メソッド:** POST
 - **パス:** `/api/shipping/orders/[id]/create-picking`
 - **説明:** 引当済み受注のピッキングタスクを生成する。ロケーション順に最適化したタスクリストを作成する。
@@ -709,6 +711,8 @@ Authorization: Bearer <JWT_TOKEN>
 ---
 
 ### API-015: ピッキングタスク取得（ハンディ端末用）
+
+> **状態:** 後続で対応。現在のハンディ端末画面（SC-033）は、タスクを使わず API-012・API-047・API-048 で動作する。
 
 - **メソッド:** GET
 - **パス:** `/api/shipping/picking/[taskId]`
@@ -763,6 +767,8 @@ Authorization: Bearer <JWT_TOKEN>
 ---
 
 ### API-016: ピッキングスキャン
+
+> **状態:** 後続で対応。現在のハンディ端末画面（SC-033）は、タスクを使わず API-012・API-047・API-048 で動作する。
 
 - **メソッド:** POST
 - **パス:** `/api/shipping/picking/[taskId]/scan`
