@@ -150,12 +150,14 @@ CREATE TABLE IF NOT EXISTS inventory_transactions (
   warehouse_id UUID NOT NULL REFERENCES warehouses(id),
   item_id UUID NOT NULL REFERENCES items(id),
   location_id UUID NOT NULL REFERENCES locations(id),
-  transaction_type VARCHAR(50) NOT NULL, -- receive/ship/move/adjust/return
+  transaction_type VARCHAR(50) NOT NULL, -- receive/ship/ship_cancel/move/adjust/return
   quantity INTEGER NOT NULL,
   lot_number VARCHAR(100),
   serial_number VARCHAR(100),
   before_qty INTEGER,
   after_qty INTEGER,
+  expiry_date DATE, -- 取り出した在庫の賞味期限（ピッキングのみ）
+  stock_received_at TIMESTAMPTZ, -- 取り出した在庫の入荷日時（ピッキングのみ）
   reference_type VARCHAR(50), -- receiving_order/shipping_order/adjustment
   reference_id UUID,
   user_id UUID REFERENCES users(id),

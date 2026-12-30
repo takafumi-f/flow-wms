@@ -6,7 +6,7 @@
 
 export type Plan = 'free' | 'starter' | 'growth' | 'enterprise';
 export type UserRole = 'admin' | 'manager' | 'operator' | 'viewer';
-export type InventoryTransactionType = 'receive' | 'ship' | 'move' | 'adjust' | 'return';
+export type InventoryTransactionType = 'receive' | 'ship' | 'ship_cancel' | 'move' | 'adjust' | 'return';
 export type ReceivingStatus = 'pending' | 'in_progress' | 'completed' | 'cancelled';
 export type ShippingStatus = 'pending' | 'picking' | 'packed' | 'shipped' | 'cancelled';
 export type PickingMethod = 'single' | 'batch' | 'zone' | 'wave';

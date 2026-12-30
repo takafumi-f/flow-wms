@@ -1,10 +1,14 @@
 import { randomUUID } from 'node:crypto';
+import sql from '@/lib/db';
+import { POST as move } from '@/app/api/inventory/move/route';
 import { GET as list, POST as create } from '@/app/api/shipping/route';
 import { GET as detail, PUT as update } from '@/app/api/shipping/[id]/route';
+import { POST as pick } from '@/app/api/shipping/[id]/picking/route';
 import { POST as ship } from '@/app/api/shipping/[id]/ship/route';
 import { loginAs } from './helpers/auth';
 import {
-  addItem, addPartner, addShipping, countOrders, createTenant, find, type Tenant,
+  addItem, addLocation, addPartner, addShipping, addStock, countOrders, createTenant, find,
+  getHistory, getQuantities, getStock, type Tenant,
 } from './helpers/data';
 import { call, callAtOnce, muteErrorLog } from './helpers/request';
 
@@ -24,6 +28,8 @@ const newOrder = (overrides = {}) => ({
 const orderNumbers = (body: { data: { order_number: string }[] }) => (
   body.data.map((o) => o.order_number)
 );
+
+const statusOf = async (id: string) => (await find('shipping_orders', id)).status;
 
 describe('出荷指示の登録', () => {
   it('[A-SHP-01] 出荷指示と明細を登録する', async () => {
@@ -140,8 +146,6 @@ describe('出荷指示の一覧', () => {
 });
 
 describe('出荷指示の詳細と更新', () => {
-  const statusOf = async (id: string) => (await find('shipping_orders', id)).status;
-
   it('[A-SHP-07] 詳細は、明細を登録順に、商品名を含めて返す', async () => {
     const item = await addItem(tenant, { code: 'ITM-B', name: '商品B' });
     const { id } = await addShipping(tenant, [
@@ -175,37 +179,151 @@ describe('出荷指示の詳細と更新', () => {
     expect((await call(update, { id })).status).toBe(400);
   });
 
-  it('[A-SHP-10] 更新のAPIでは、出荷済みにできない', async () => {
+  it('[A-SHP-10] 更新のAPIでは、キャンセル以外の状態に変更できない', async () => {
     const { id } = await addShipping(tenant, [], { status: 'packed' });
-    expect((await call(update, { id, body: { status: 'shipped' } })).status).toBe(400);
+    for (const status of ['pending', 'picking', 'packed', 'shipped']) {
+      expect((await call(update, { id, body: { status } })).status).toBe(400);
+    }
     expect(await statusOf(id)).toBe('packed');
   });
 
-  it('[A-SHP-11] 出荷済み・キャンセル済みの出荷指示は、状態を変えられない', async () => {
-    for (const [from, to] of [['shipped', 'cancelled'], ['shipped', 'pending'], ['cancelled', 'pending']]) {
-      const { id } = await addShipping(tenant, [], { status: from });
-      expect((await call(update, { id, body: { status: to } })).status).toBe(422);
-      expect(await statusOf(id)).toBe(from);
+  it('[A-SHP-11] 出荷済み・キャンセル済みの出荷指示は、キャンセルできない', async () => {
+    loginAs(tenant.manager);
+    for (const status of ['shipped', 'cancelled']) {
+      const { id } = await addShipping(tenant, [], { status });
+      expect((await call(update, { id, body: { status: 'cancelled' } })).status).toBe(422);
+      expect(await statusOf(id)).toBe(status);
       expect((await call(update, { id, body: { trackingNumber: 'T-2' } })).body)
-        .toMatchObject({ status: from, tracking_number: 'T-2' });
+        .toMatchObject({ status, tracking_number: 'T-2' });
     }
-  });
-
-  it('[A-SHP-17] 出荷確定と同時に行ったキャンセルは受け付けない', async () => {
-    const { id, lineIds: [lineId] } = await addShipping(tenant, [
-      { item_id: itemId, ordered_qty: 10, picked_qty: 10, status: 'completed' },
-    ], { status: 'packed' });
-    const statuses = await callAtOnce(
-      { table: 'shipping_orders', id },
-      () => call(ship, { id, body: { lines: [{ lineId, inspectedQty: 10 }] } }),
-      () => call(update, { id, body: { status: 'cancelled' } }),
-    );
-    expect(statuses).toEqual([200, 422]);
-    expect(await statusOf(id)).toBe('shipped');
   });
 
   it.failing('[A-SHP-14] 形式の違うIDは、見つからないものとして扱う', async () => {
     expect((await call(detail, { id: 'abc' })).status).toBe(404);
     expect((await call(update, { id: 'abc', body: { trackingNumber: 'x' } })).status).toBe(404);
+  });
+});
+
+describe('ピッキング開始後のキャンセル', () => {
+  const RECEIVED_AT = '2026-01-09T23:30:00.000Z';
+  let id: string;
+  let lineId: string;
+
+  beforeEach(async () => {
+    ({ id, lineIds: [lineId] } = await addShipping(tenant, [{ item_id: itemId, ordered_qty: 10 }]));
+    loginAs(tenant.manager);
+  });
+
+  const cancel = () => call(update, { id, body: { status: 'cancelled' } });
+  const pickFrom = (inventoryId: string, pickedQty: number) => (
+    call(pick, { id, body: { lineId, pickedQty, inventoryId } })
+  );
+  const addAt = async (code: string, quantity: number, overrides = {}) => (
+    addStock(tenant, itemId, quantity, {
+      location_id: (await addLocation(tenant, code)).id, received_at: RECEIVED_AT, ...overrides,
+    })
+  );
+
+  it('[A-SHP-18] ピッキング開始後のキャンセルは、マネージャー以上に限る', async () => {
+    const stock = await addAt('A-01', 10);
+    await pickFrom(stock.id, 4);
+    loginAs(tenant.operator);
+    expect((await cancel()).status).toBe(403);
+    expect(await statusOf(id)).toBe('picking');
+    expect(await getQuantities(tenant)).toEqual([6]);
+
+    loginAs(tenant.manager);
+    expect((await cancel()).body).toMatchObject({ id, status: 'cancelled' });
+  });
+
+  it('[A-SHP-19] 取り出した在庫を、ロット・期限・入荷日を変えずに元の棚へ戻す', async () => {
+    const lotA = await addAt('A-01', 4, {
+      lot_number: 'LOT-A', serial_number: 'S-1', expiry_date: '2099-12-31',
+    });
+    const plain = await addAt('B-01', 10, { received_at: '2026-02-01T00:00:00.000Z' });
+    const before = await getStock(tenant);
+    for (const [inventoryId, quantity] of [[lotA.id, 4], [plain.id, 2], [plain.id, 4]]) {
+      expect((await pickFrom(inventoryId, quantity)).status).toBe(200);
+    }
+    expect(await statusOf(id)).toBe('packed');
+
+    expect((await cancel()).status).toBe(200);
+    expect(await getStock(tenant)).toEqual(before);
+    expect((await getHistory(tenant)).filter((h) => h.type === 'ship_cancel')).toEqual([
+      { type: 'ship_cancel', quantity: 4, location: 'A-01', lot: 'LOT-A', referenceId: id, userId: tenant.manager.id },
+      { type: 'ship_cancel', quantity: 6, location: 'B-01', lot: null, referenceId: id, userId: tenant.manager.id },
+    ]);
+    expect(await find('shipping_order_lines', lineId))
+      .toMatchObject({ picked_qty: 0, status: 'pending', location_id: null, lot_number: null });
+  });
+
+  it('[A-SHP-20] 取り出した後に在庫の行がなくなっていても、元の棚へ戻す', async () => {
+    const stock = await addAt('A-01', 10, { lot_number: 'LOT-A', expiry_date: '2099-12-31' });
+    await pickFrom(stock.id, 4);
+    await addLocation(tenant, 'B-01');
+    const moved = await call(move, {
+      body: { inventoryId: stock.id, toLocationCode: 'B-01', quantity: 6 },
+    });
+    expect(moved.status).toBe(200);
+    expect(await find('inventory', stock.id)).toBeUndefined();
+
+    expect((await cancel()).status).toBe(200);
+    const same = { itemId, lot: 'LOT-A', serial: null, expiry: '2099-12-31', receivedAt: new Date(RECEIVED_AT) };
+    expect(await getStock(tenant)).toEqual([
+      { ...same, location: 'A-01', quantity: 4 }, { ...same, location: 'B-01', quantity: 6 },
+    ]);
+  });
+
+  it('[A-SHP-21] 戻す先の棚が1つでも無効なら、全体を取り消す', async () => {
+    const [a, b] = [await addAt('A-01', 5), await addAt('B-01', 5)];
+    await pickFrom(a.id, 5);
+    await pickFrom(b.id, 5);
+    await sql`UPDATE locations SET is_active = false WHERE id = ${b.location_id}`;
+    expect((await cancel()).status).toBe(422);
+    expect(await statusOf(id)).toBe('packed');
+    expect(await getQuantities(tenant)).toEqual([0, 0]);
+    expect((await find('shipping_order_lines', lineId)).picked_qty).toBe(10);
+  });
+
+  it('[A-SHP-22] 取り出した在庫の記録がなければ、キャンセルできない', async () => {
+    const stock = await addAt('A-01', 10);
+    await pickFrom(stock.id, 4);
+    // 入荷日を記録していなかった頃の履歴
+    await sql`UPDATE inventory_transactions SET stock_received_at = NULL WHERE reference_id = ${id}`;
+    expect((await cancel()).status).toBe(422);
+    // 履歴がない
+    await sql`DELETE FROM inventory_transactions WHERE reference_id = ${id}`;
+    expect((await cancel()).status).toBe(422);
+    expect(await statusOf(id)).toBe('picking');
+    expect(await getQuantities(tenant)).toEqual([6]);
+  });
+
+  it('[A-SHP-17] 出荷確定と同時に行ったキャンセルは受け付けない', async () => {
+    const stock = await addAt('A-01', 10);
+    await pickFrom(stock.id, 10);
+    const statuses = await callAtOnce(
+      { table: 'shipping_orders', id },
+      () => call(ship, { id, body: { lines: [{ lineId, inspectedQty: 10 }] } }),
+      cancel,
+    );
+    expect(statuses).toEqual([200, 422]);
+    expect(await statusOf(id)).toBe('shipped');
+    expect(await getQuantities(tenant)).toEqual([0]);
+  });
+
+  it('[A-SHP-23] ピッキングと同時にキャンセルしても、在庫の合計は変わらない', async () => {
+    const stock = await addAt('A-01', 10);
+    await pickFrom(stock.id, 3);
+    // キャンセルが先なら、ピッキングを受け付けない
+    expect(await callAtOnce({ table: 'shipping_orders', id }, cancel, () => pickFrom(stock.id, 4)))
+      .toEqual([200, 409]);
+    expect(await getQuantities(tenant)).toEqual([10]);
+
+    // ピッキングが先なら、取り出した分も戻す
+    ({ id, lineIds: [lineId] } = await addShipping(tenant, [{ item_id: itemId, ordered_qty: 10 }]));
+    expect(await callAtOnce({ table: 'shipping_orders', id }, () => pickFrom(stock.id, 4), cancel))
+      .toEqual([200, 200]);
+    expect(await getQuantities(tenant)).toEqual([10]);
+    expect(await statusOf(id)).toBe('cancelled');
   });
 });
