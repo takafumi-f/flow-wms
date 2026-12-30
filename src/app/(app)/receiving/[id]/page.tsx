@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { auth } from '@/lib/auth';
+import { formatTokyoDateTime } from '@/lib/utils/date';
 import { hasRole } from '@/lib/utils/role';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -95,7 +96,7 @@ export default async function ReceivingDetailPage({
               <dt className="text-gray-500">入荷完了日</dt>
               <dd className="font-medium">
                 {order.received_at
-                  ? order.received_at.toLocaleString('ja-JP')
+                  ? formatTokyoDateTime(order.received_at)
                   : '-'}
               </dd>
             </div>

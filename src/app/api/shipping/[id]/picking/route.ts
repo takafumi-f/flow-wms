@@ -35,7 +35,7 @@ export async function GET(
       inv.lot_number AS "lotNumber",
       inv.serial_number AS "serialNumber",
       to_char(inv.expiry_date, 'YYYY-MM-DD') AS "expiryDate",
-      to_char(inv.received_at, 'YYYY-MM-DD') AS "receivedDate",
+      to_char(inv.received_at AT TIME ZONE 'Asia/Tokyo', 'YYYY-MM-DD') AS "receivedDate",
       inv.quantity - inv.reserved_qty AS "availableQty",
       COALESCE(inv.expiry_date < ${getTokyoDate()}::date, false) AS "isExpired"
     FROM inventory inv

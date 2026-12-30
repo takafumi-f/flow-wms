@@ -1,4 +1,5 @@
 import { auth } from '@/lib/auth';
+import { formatTokyoDate } from '@/lib/utils/date';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, Thead, Tbody, Tr, Th, Td } from '@/components/ui/table';
 import type { Metadata } from 'next';
@@ -70,7 +71,7 @@ export default async function PortalPage() {
                   <Tr key={r.id as string}>
                     <Td className="font-mono text-xs">{r.order_number as string}</Td>
                     <Td>{r.status as string}</Td>
-                    <Td>{r.received_at ? new Date(r.received_at as string).toLocaleDateString('ja-JP') : '-'}</Td>
+                    <Td>{r.received_at ? formatTokyoDate(new Date(r.received_at as string)) : '-'}</Td>
                   </Tr>
                 ))}
               </Tbody>
@@ -97,7 +98,7 @@ export default async function PortalPage() {
                   <Tr key={s.id as string}>
                     <Td className="font-mono text-xs">{s.order_number as string}</Td>
                     <Td>{s.status as string}</Td>
-                    <Td>{s.shipped_at ? new Date(s.shipped_at as string).toLocaleDateString('ja-JP') : '-'}</Td>
+                    <Td>{s.shipped_at ? formatTokyoDate(new Date(s.shipped_at as string)) : '-'}</Td>
                   </Tr>
                 ))}
               </Tbody>

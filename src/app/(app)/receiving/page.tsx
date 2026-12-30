@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { auth } from '@/lib/auth';
+import { formatTokyoDate } from '@/lib/utils/date';
 import { hasRole } from '@/lib/utils/role';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -74,7 +75,7 @@ export default async function ReceivingPage() {
                     <ReceivingStatusBadge status={order.status as string} />
                   </Td>
                   <Td className="text-gray-500 text-xs">
-                    {new Date(order.created_at as string).toLocaleDateString('ja-JP')}
+                    {formatTokyoDate(new Date(order.created_at as string))}
                   </Td>
                   <Td>
                     {canOperate && ['pending', 'in_progress'].includes(order.status as string) && (

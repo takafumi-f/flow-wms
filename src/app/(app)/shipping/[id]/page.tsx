@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { auth } from '@/lib/auth';
+import { formatTokyoDateTime } from '@/lib/utils/date';
 import { hasRole } from '@/lib/utils/role';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -133,7 +134,7 @@ export default async function ShippingDetailPage({
             <div>
               <dt className="text-gray-500">出荷日時</dt>
               <dd className="font-medium">
-                {order.shipped_at ? order.shipped_at.toLocaleString('ja-JP') : '-'}
+                {order.shipped_at ? formatTokyoDateTime(order.shipped_at) : '-'}
               </dd>
             </div>
             <div>
