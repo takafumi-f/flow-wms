@@ -18,16 +18,25 @@ const api = (name: string, role: UserRole, isWarehouseRequired: boolean): Api =>
   { name, role, isWarehouseRequired }
 );
 
+// ログインしていない人が使うAPI
+const PUBLIC_APIS = ['POST /api/signup'];
+
 const APIS: Api[] = [
+  api('PUT /api/account/password', 'viewer', false),
   api('GET /api/admin/clients', 'admin', false),
+  api('PUT /api/admin/clients/[id]', 'admin', false),
   api('GET /api/alerts', 'viewer', true),
   api('GET /api/billing', 'manager', true),
+  api('GET /api/reports/daily', 'manager', true),
+  api('GET /api/reports/inventory', 'manager', true),
+  api('GET /api/reports/operations', 'manager', true),
   api('GET /api/inventory', 'viewer', false),
   api('GET /api/inventory/detail', 'viewer', true),
   api('GET /api/inventory/lots', 'viewer', true),
   api('POST /api/inventory/move', 'operator', true),
   api('GET /api/items', 'viewer', false),
   api('POST /api/items', 'manager', false),
+  api('POST /api/items/import', 'manager', false),
   api('PUT /api/items/[id]', 'manager', false),
   api('GET /api/kpi', 'viewer', true),
   api('POST /api/locations', 'manager', true),
@@ -37,6 +46,7 @@ const APIS: Api[] = [
   api('PUT /api/partners/[id]', 'manager', false),
   api('GET /api/receiving', 'viewer', false),
   api('POST /api/receiving', 'operator', true),
+  api('POST /api/receiving/import', 'operator', true),
   api('GET /api/receiving/[id]', 'viewer', false),
   api('PUT /api/receiving/[id]', 'operator', true),
   api('POST /api/receiving/[id]/complete', 'operator', true),
@@ -45,7 +55,9 @@ const APIS: Api[] = [
   api('POST /api/shipping', 'operator', true),
   api('GET /api/shipping/[id]', 'viewer', false),
   api('PUT /api/shipping/[id]', 'operator', true),
+  api('GET /api/shipping/[id]/delivery-note', 'viewer', true),
   api('GET /api/shipping/[id]/picking', 'operator', true),
+  api('GET /api/shipping/[id]/picking-list', 'operator', true),
   api('POST /api/shipping/[id]/picking', 'operator', true),
   api('POST /api/shipping/[id]/ship', 'operator', true),
   api('POST /api/stocktakes', 'operator', true),
@@ -54,6 +66,8 @@ const APIS: Api[] = [
   api('POST /api/stocktakes/[id]/count', 'operator', true),
   api('POST /api/users', 'admin', false),
   api('PUT /api/users/[id]', 'admin', false),
+  api('POST /api/warehouses', 'admin', false),
+  api('PUT /api/warehouses/[id]', 'admin', false),
 ];
 
 const LOWER_ROLE: Partial<Record<UserRole, UserRole>> = {
@@ -72,7 +86,8 @@ async function callApi({ name }: Api, user: SessionUser | null) {
 
 let tenant: Tenant;
 beforeAll(async () => {
-  tenant = await createTenant();
+  // クライアント管理のAPIも確認の対象にするため、運営会社として作る
+  tenant = await createTenant({ is_platform_owner: true });
 });
 
 it.each(titled(APIS))('[A-ACL-01] ログインしていなければ拒否する: %s', async (_name, target) => {
@@ -112,15 +127,27 @@ it.each(titled(APIS.filter((a) => (
   expect(res.body).toMatchObject({ data: [], total: 0 });
 });
 
-it('[A-ACL-06] すべてのAPIを、上の確認の対象にしている', () => {
+// api/ の下のAPIと、その処理を書いたファイルの内容。ログインそのもの（A-AUT）は含めない
+function readApis() {
   const root = path.join(process.cwd(), 'src/app');
-  const names = readdirSync(root, { recursive: true, encoding: 'utf8' })
+  return readdirSync(root, { recursive: true, encoding: 'utf8' })
     .filter((file) => file.startsWith('api/') && file.endsWith('/route.ts'))
-    .filter((file) => !file.startsWith('api/auth/')) // ログインそのもの（A-AUT）
+    .filter((file) => !file.startsWith('api/auth/'))
     .flatMap((file) => {
       const source = readFileSync(path.join(root, file), 'utf8');
       const methods = [...source.matchAll(/export async function (GET|POST|PUT|PATCH|DELETE)/g)];
-      return methods.map(([, method]) => `${method} /${path.dirname(file)}`);
+      return methods.map(([, method]) => ({ name: `${method} /${path.dirname(file)}`, method, source }));
     });
-  expect(names.sort()).toEqual(APIS.map((a) => a.name).sort());
+}
+
+it('[A-ACL-06] すべてのAPIを、上の確認の対象にしている', () => {
+  const names = readApis().map((a) => a.name);
+  expect(names.sort()).toEqual([...APIS.map((a) => a.name), ...PUBLIC_APIS].sort());
+});
+
+it('[A-ACL-07] データを変えるすべてのAPIが、監査ログを記録する', () => {
+  const unrecorded = readApis()
+    .filter((a) => a.method !== 'GET' && !/await recordAudits?\(/.test(a.source))
+    .map((a) => a.name);
+  expect(unrecorded).toEqual([]);
 });

@@ -1,11 +1,10 @@
 import { NextResponse } from 'next/server';
-import { requireSession, isSessionUser, apiError } from '@/lib/api-helpers';
+import { requirePlatformAdmin, isSessionUser } from '@/lib/api-helpers';
 import sql from '@/lib/db';
 
 export async function GET() {
-  const user = await requireSession();
+  const user = await requirePlatformAdmin();
   if (!isSessionUser(user)) return user;
-  if (user.role !== 'admin') return apiError('Forbidden', 403);
 
   const rows = await sql`
     SELECT

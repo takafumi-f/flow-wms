@@ -1,4 +1,4 @@
-import { getPlanLimits, isWithinPlanLimit, calcUsagePercent } from '@/lib/utils/tenant';
+import { calcUsagePercent, getPlanLimits, getTenantLimits, isWithinPlanLimit } from '@/lib/utils/tenant';
 
 describe('getPlanLimits', () => {
   it('[U-TEN-01] フリープランの上限', () => {
@@ -26,6 +26,16 @@ describe('getPlanLimits', () => {
     expect(limits.maxOrdersPerMonth).toBe(Infinity);
     expect(limits.maxUsers).toBe(Infinity);
     expect(limits.maxWarehouses).toBe(Infinity);
+  });
+});
+
+describe('getTenantLimits', () => {
+  it('[U-TEN-14] 会社ごとに設定した上限を使い、エンタープライズだけは無制限にする', () => {
+    const contract = { max_orders_per_month: 500, max_users: 5, max_warehouses: 2 };
+    expect(getTenantLimits({ plan: 'free', ...contract }))
+      .toEqual({ maxOrdersPerMonth: 500, maxUsers: 5, maxWarehouses: 2 });
+    expect(getTenantLimits({ plan: 'enterprise', ...contract }))
+      .toEqual({ maxOrdersPerMonth: Infinity, maxUsers: Infinity, maxWarehouses: Infinity });
   });
 });
 

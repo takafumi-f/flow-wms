@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { auth } from '@/lib/auth';
 import { hasRole } from '@/lib/utils/role';
+import { OrderLimitNotice } from '@/components/shipping/order-limit-notice';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Table, Thead, Tbody, Tr, Th, Td } from '@/components/ui/table';
@@ -44,6 +45,8 @@ export default async function ShippingPage() {
           </Link>
         )}
       </div>
+
+      <OrderLimitNotice tenantId={session.user.tenantId} />
 
       <Card>
         <Table>

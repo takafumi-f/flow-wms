@@ -1,8 +1,10 @@
 import Link from 'next/link';
 import { auth } from '@/lib/auth';
+import { RECEIVING_COLUMNS } from '@/lib/utils/csv-import';
 import { formatTokyoDate } from '@/lib/utils/date';
 import { hasRole } from '@/lib/utils/role';
 import { Card } from '@/components/ui/card';
+import { CsvImport } from '@/components/ui/csv-import';
 import { Button } from '@/components/ui/button';
 import { Table, Thead, Tbody, Tr, Th, Td } from '@/components/ui/table';
 import { ReceivingStatusBadge } from '@/components/ui/badge';
@@ -39,6 +41,15 @@ export default async function ReceivingPage() {
           </Link>
         )}
       </div>
+      {canOperate && (
+        <CsvImport
+          title="入荷予定のCSV取込"
+          endpoint="/api/receiving/import"
+          templateName="receiving.csv"
+          columns={RECEIVING_COLUMNS.map(({ header, hint, isRequired }) => ({ header, hint, isRequired }))}
+          unit="件の入荷予定"
+        />
+      )}
 
       <Card>
         <Table>

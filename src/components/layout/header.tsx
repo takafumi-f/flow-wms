@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { signOut } from 'next-auth/react';
 import { Button } from '@/components/ui/button';
 import { ROLE_LABELS } from '@/lib/utils/role';
@@ -19,6 +20,9 @@ export function Header({ userName, role }: HeaderProps) {
           <p className="text-sm font-medium text-gray-900">{userName}</p>
           <p className="text-xs text-gray-500">{ROLE_LABELS[role] ?? role}</p>
         </div>
+        <Link href="/account/password" className="text-sm text-gray-700 hover:underline">
+          パスワード変更
+        </Link>
         <Button
           variant="ghost"
           size="sm"

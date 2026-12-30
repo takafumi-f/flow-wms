@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireWarehouseRole, isSessionUser, apiError } from '@/lib/api-helpers';
+import { recordAudit } from '@/lib/audit';
 import { PickingSchema } from '@/lib/schemas';
+import { getRecordValues } from '@/lib/utils/audit';
 import { getTokyoDate } from '@/lib/utils/date';
 import { isUuid } from '@/lib/utils/uuid';
 import sql from '@/lib/db';
@@ -70,7 +72,8 @@ export async function POST(
     const result = await sql.begin(async (tx) => {
       // 出荷明細を取得
       const [line] = await tx`
-        SELECT sol.*, so.warehouse_id, so.status AS order_status
+        SELECT sol.*, so.warehouse_id, so.status AS order_status, so.order_number,
+               (SELECT code FROM items WHERE id = sol.item_id) AS item_code
         FROM shipping_order_lines sol
         JOIN shipping_orders so ON so.id = sol.shipping_order_id
         WHERE sol.id = ${lineId}
@@ -93,6 +96,7 @@ export async function POST(
       const [inv] = await tx`
         SELECT id, location_id, lot_number, serial_number, quantity, reserved_qty, version,
                to_char(expiry_date, 'YYYY-MM-DD') AS expiry_date, received_at,
+               (SELECT code FROM locations WHERE id = location_id) AS location_code,
                COALESCE(expiry_date < ${getTokyoDate()}::date, false) AS is_expired
         FROM inventory
         WHERE id = ${inventoryId}
@@ -165,6 +169,14 @@ export async function POST(
         `;
       }
 
+      await recordAudit(tx, req.headers, user, {
+        action: 'pick',
+        targetType: 'shipping_order', targetId: orderId, targetLabel: line.order_number,
+        after: getRecordValues({
+          item: line.item_code, location: inv.location_code, quantity: pickedQty,
+          lot_number: inv.lot_number, expiry_date: inv.expiry_date,
+        }),
+      });
       return { success: true, pickedQty: newPickedQty };
     });
 

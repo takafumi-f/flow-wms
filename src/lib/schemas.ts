@@ -1,4 +1,8 @@
 import { z } from 'zod';
+import { AUDIT_ACTION_LABELS, AUDIT_TARGET_LABELS } from '@/lib/utils/audit';
+import type { AuditAction, AuditTargetType } from '@/lib/utils/audit';
+import { getTokyoDate, getTokyoDateDaysAgo } from '@/lib/utils/date';
+import { DEFAULT_OPERATION_DAYS, MAX_OPERATION_DAYS } from '@/lib/utils/reports';
 
 // z.uuid() は版の番号まで確認するため、デモデータの倉庫IDなどを受け付けない
 const Id = z.guid();
@@ -199,6 +203,56 @@ export const UserUpdateSchema = UserSchema.omit({ email: true }).extend({
 });
 
 // ============================================================
+// 倉庫
+// ============================================================
+
+export const WarehouseSchema = z.object({
+  code: Code(50),
+  name: z.string().trim().min(1).max(255),
+  address: OptionalText(500),
+  tel: OptionalText(20),
+});
+
+export const WarehouseUpdateSchema =
+  WarehouseSchema.omit({ code: true }).extend({ isActive: z.boolean() });
+
+// ============================================================
+// 契約会社
+// ============================================================
+
+const PLAN_LIMIT_MESSAGE = '1以上の整数を入力してください';
+const PlanLimit = z.number(PLAN_LIMIT_MESSAGE)
+  .int(PLAN_LIMIT_MESSAGE)
+  .min(1, PLAN_LIMIT_MESSAGE)
+  .max(10_000_000, '10,000,000以下にしてください');
+
+export const ClientUpdateSchema = z.discriminatedUnion('plan', [
+  z.object({
+    plan: z.enum(['free', 'starter', 'growth']),
+    maxOrdersPerMonth: PlanLimit,
+    maxUsers: PlanLimit,
+    maxWarehouses: PlanLimit,
+    isActive: z.boolean(),
+  }),
+  // 無制限のため、上限の値は受け取らない
+  z.object({ plan: z.literal('enterprise'), isActive: z.boolean() }),
+]);
+
+// ============================================================
+// アカウント
+// ============================================================
+
+export const SignupSchema = UserSchema.omit({ role: true, warehouseId: true }).extend({
+  companyName: z.string().trim().min(1).max(255),
+  warehouseName: z.string().trim().min(1).max(255),
+});
+
+export const PasswordChangeSchema = z.object({
+  currentPassword: z.string().min(1),
+  newPassword: PasswordSchema,
+});
+
+// ============================================================
 // ページネーション
 // ============================================================
 
@@ -224,4 +278,46 @@ export const InventoryQuerySchema = PaginationSchema.extend({
   locationCode: z.string().optional(),
   // z.coerce.boolean() は文字列の 'false' も true にするため使わない
   lowStockOnly: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
+});
+
+// ============================================================
+// 監査ログ
+// ============================================================
+
+export const AuditLogQuerySchema = z.object({
+  dateFrom: DateString,
+  dateTo: DateString,
+  userId: Id.optional(),
+  targetType: z.enum(Object.keys(AUDIT_TARGET_LABELS) as AuditTargetType[]).optional(),
+  action: z.enum(Object.keys(AUDIT_ACTION_LABELS) as AuditAction[]).optional(),
+  q: z.string().trim().max(255).optional(),
+  page: z.coerce.number().int().min(1).max(100_000).default(1),
+});
+
+export type AuditLogQuery = z.infer<typeof AuditLogQuerySchema>;
+
+// ============================================================
+// レポート
+// ============================================================
+
+const PastDate = DateString.refine((v) => v <= getTokyoDate());
+const Today = PastDate.default(() => getTokyoDate());
+
+export const DailyReportQuerySchema = z.object({
+  date: Today,
+  format: z.enum(['csv', 'pdf']).optional(),
+});
+
+export const InventoryReportQuerySchema = DailyReportQuerySchema.extend({
+  page: z.coerce.number().int().min(1).default(1),
+});
+
+export const OperationsReportQuerySchema = z.object({
+  dateFrom: PastDate.default(() => getTokyoDateDaysAgo(DEFAULT_OPERATION_DAYS - 1)),
+  dateTo: Today,
+  userId: Id.optional(),
+  format: z.literal('csv').optional(),
+}).refine(({ dateFrom, dateTo }) => {
+  const days = (Date.parse(dateTo) - Date.parse(dateFrom)) / (24 * 60 * 60 * 1000) + 1;
+  return days >= 1 && days <= MAX_OPERATION_DAYS;
 });

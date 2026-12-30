@@ -2,7 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import {
   requireWarehouseRole, isSessionUser, apiError, BusinessError, toErrorResponse,
 } from '@/lib/api-helpers';
+import { recordAudit } from '@/lib/audit';
 import { LocationUpdateSchema } from '@/lib/schemas';
+import { getChanges } from '@/lib/utils/audit';
 import sql from '@/lib/db';
 
 export async function PUT(
@@ -22,7 +24,7 @@ export async function PUT(
     const location = await sql.begin(async (tx) => {
       // 格納処理（lockActiveLocation）と排他し、無効化した棚に在庫が入らないようにする
       const [current] = await tx`
-        SELECT id FROM locations
+        SELECT * FROM locations
         WHERE id = ${id} AND warehouse_id = ${user.warehouseId}
         FOR UPDATE
       `;
@@ -43,6 +45,10 @@ export async function PUT(
         WHERE id = ${id}
         RETURNING *
       `;
+      await recordAudit(tx, req.headers, user, {
+        action: 'update', targetType: 'location', targetId: id, targetLabel: updated.code,
+        ...getChanges(current, updated),
+      });
       return updated;
     });
     return NextResponse.json(location);

@@ -5,12 +5,13 @@ import { GET as list, POST as create } from '@/app/api/shipping/route';
 import { GET as detail, PUT as update } from '@/app/api/shipping/[id]/route';
 import { POST as pick } from '@/app/api/shipping/[id]/picking/route';
 import { POST as ship } from '@/app/api/shipping/[id]/ship/route';
+import { getOrderUsage } from '@/lib/tenants';
 import { loginAs } from './helpers/auth';
 import {
-  addItem, addLocation, addPartner, addShipping, addStock, countOrders, createTenant, find,
+  addItem, addLocation, addPartner, addShipping, addStock, addWarehouse, countOrders, createTenant, find,
   getHistory, getQuantities, getStock, type Tenant,
 } from './helpers/data';
-import { call, callAtOnce, muteErrorLog } from './helpers/request';
+import { call, callAtOnce, freezeTime, muteErrorLog } from './helpers/request';
 
 let tenant: Tenant;
 let other: Tenant;
@@ -102,6 +103,49 @@ describe('出荷指示の登録', () => {
     ];
     for (const body of invalid) expect((await call(create, { body })).status).toBe(422);
     expect(await countOrders('shipping_orders', tenant)).toBe(0);
+  });
+});
+
+describe('受注数の上限', () => {
+  const useLimit = async (overrides: Record<string, unknown>) => {
+    await sql`UPDATE tenants SET ${sql(overrides)} WHERE id = ${tenant.id}`;
+  };
+  const register = async (orderNumber: string) => (
+    (await call(create, { body: newOrder({ orderNumber }) })).status
+  );
+
+  it('[A-SHP-24] 今月の受注数が契約の上限に達したら、登録できない', async () => {
+    await useLimit({ max_orders_per_month: 3 });
+    const { id: warehouse_id } = await addWarehouse(tenant.id);
+    await addShipping(tenant, [], { status: 'cancelled' });
+    await addShipping(tenant, [], { warehouse_id }); // 会社の全倉庫を合計する
+    await addShipping(other, []);
+    expect(await register('SHP-1')).toBe(201);
+    expect(await register('SHP-2')).toBe(422);
+    await useLimit({ plan: 'enterprise' });
+    expect(await register('SHP-2')).toBe(201);
+  });
+
+  it('[A-SHP-25] 受注数は、日本時間の月の初めから数える', async () => {
+    freezeTime('2026-06-24T03:00:00Z');
+    await useLimit({ max_orders_per_month: 1 });
+    const { id } = await addShipping(tenant, [], { created_at: '2026-05-31T23:59:59+09:00' });
+    expect(await getOrderUsage(sql, tenant.id)).toEqual({ count: 0, limit: 1 });
+    await sql`UPDATE shipping_orders SET created_at = '2026-06-01T00:00:00+09:00' WHERE id = ${id}`;
+    expect(await getOrderUsage(sql, tenant.id)).toEqual({ count: 1, limit: 1 });
+    expect(await register('SHP-1')).toBe(422);
+    await useLimit({ plan: 'enterprise' });
+    expect(await getOrderUsage(sql, tenant.id)).toBeNull();
+  });
+
+  it('[A-SHP-26] 同時に登録しても、契約の受注数を超えない', async () => {
+    await useLimit({ max_orders_per_month: 1 });
+    expect(await callAtOnce(
+      { table: 'tenants', id: tenant.id },
+      () => call(create, { body: newOrder({ orderNumber: 'SHP-1' }) }),
+      () => call(create, { body: newOrder({ orderNumber: 'SHP-2' }) }),
+    )).toEqual([201, 422]);
+    expect(await countOrders('shipping_orders', tenant)).toBe(1);
   });
 });
 

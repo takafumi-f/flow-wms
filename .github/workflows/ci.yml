@@ -1,0 +1,66 @@
+name: テスト
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# 同じブランチに続けてPushしたら、古いほうの実行を止める
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: コードの確認と部品のテスト
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: 書き方の確認（ESLint）
+        run: npm run lint
+      - name: 型の確認（TypeScript）
+        run: npm run typecheck
+      - name: 部品のテスト
+        run: npm run test:unit
+      - name: 本番で使うライブラリの脆弱性の確認
+        run: npm audit --omit=dev --audit-level=high
+
+  api:
+    name: APIのテスト
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # テスト用のPostgreSQLは、テスト自身がDockerで起動する
+      - run: npm run test:api
+
+  build:
+    name: 本番用のビルド
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # ビルドではDBに接続しない。未設定だと止まるため、仮の値を入れる
+      DATABASE_URL: postgres://ci:ci@localhost:5432/ci
+      AUTH_SECRET: ci-only-not-a-real-secret
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build

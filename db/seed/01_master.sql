@@ -4,14 +4,15 @@
 -- ============================================================
 -- デモテナント
 -- ============================================================
-INSERT INTO tenants (id, name, plan, max_orders_per_month, max_users, max_warehouses)
+INSERT INTO tenants (id, name, plan, max_orders_per_month, max_users, max_warehouses, is_platform_owner)
 VALUES (
   '00000000-0000-0000-0000-000000000001',
   'デモ株式会社',
   'growth',
   30000,
   30,
-  3
+  3,
+  true
 ) ON CONFLICT DO NOTHING;
 
 -- ============================================================

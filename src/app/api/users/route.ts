@@ -3,10 +3,12 @@ import bcrypt from 'bcryptjs';
 import {
   requireRole, isSessionUser, apiError, BusinessError, isUniqueViolation, toErrorResponse,
 } from '@/lib/api-helpers';
+import { recordAudit } from '@/lib/audit';
 import { UserSchema } from '@/lib/schemas';
 import {
-  assertCanAddActiveUser, assertWarehouseInTenant, lockTenantForUserChange,
-} from '@/lib/users';
+  assertCanAddActiveUser, getActiveWarehouse, lockTenantForAdminChange,
+} from '@/lib/tenants';
+import { getRecordValues } from '@/lib/utils/audit';
 import sql from '@/lib/db';
 
 export async function POST(req: NextRequest) {
@@ -22,9 +24,9 @@ export async function POST(req: NextRequest) {
   try {
     const passwordHash = await bcrypt.hash(d.password, 10);
     const created = await sql.begin(async (tx) => {
-      const { maxUsers } = await lockTenantForUserChange(tx, user);
+      const { maxUsers } = await lockTenantForAdminChange(tx, user);
       await assertCanAddActiveUser(tx, user.tenantId, maxUsers);
-      await assertWarehouseInTenant(tx, user.tenantId, d.warehouseId);
+      const warehouse = await getActiveWarehouse(tx, user.tenantId, d.warehouseId);
 
       // 大文字・小文字だけが違うメールアドレスも重複とみなす
       const [duplicate] = await tx`SELECT 1 FROM users WHERE lower(email) = lower(${d.email})`;
@@ -37,6 +39,10 @@ export async function POST(req: NextRequest) {
         )
         RETURNING id, email, name, role, warehouse_id, is_active
       `;
+      await recordAudit(tx, req.headers, user, {
+        action: 'create', targetType: 'user', targetId: row.id, targetLabel: row.email,
+        after: { ...getRecordValues(row), warehouse: warehouse.name },
+      });
       return row;
     });
     return NextResponse.json(created, { status: 201 });

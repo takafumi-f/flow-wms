@@ -9,6 +9,7 @@ interface NavItem {
   label: string;
   icon: string;
   roles?: UserRole[];
+  isPlatformOnly?: boolean; // 運営会社の管理者だけに表示する
 }
 
 const navItems: NavItem[] = [
@@ -22,23 +23,27 @@ const navItems: NavItem[] = [
   { href: '/handy', label: 'ハンディ端末', icon: '📱', roles: ['admin', 'manager', 'operator'] },
   { href: '/portal', label: 'クライアントポータル', icon: '🌐' },
   { href: '/billing', label: '請求明細', icon: '💴', roles: ['admin', 'manager'] },
+  { href: '/reports', label: 'レポート', icon: '📈', roles: ['admin', 'manager'] },
   { href: '/location', label: 'ロケーション管理', icon: '🗂️', roles: ['admin', 'manager'] },
   { href: '/master/items', label: '商品マスタ', icon: '📋', roles: ['admin', 'manager'] },
   { href: '/master/partners', label: '取引先マスタ', icon: '🏢', roles: ['admin', 'manager'] },
   { href: '/master/users', label: 'ユーザー管理', icon: '👤', roles: ['admin'] },
-  { href: '/admin/clients', label: 'クライアント管理', icon: '🏭', roles: ['admin'] },
+  { href: '/master/warehouses', label: '倉庫管理', icon: '🏬', roles: ['admin'] },
+  { href: '/audit-logs', label: '操作履歴', icon: '📝', roles: ['admin'] },
+  { href: '/admin/clients', label: 'クライアント管理', icon: '🏭', isPlatformOnly: true },
 ];
 
 interface SidebarProps {
   role: UserRole;
+  isPlatformAdmin: boolean;
   tenantName?: string;
 }
 
-export function Sidebar({ role, tenantName }: SidebarProps) {
+export function Sidebar({ role, isPlatformAdmin, tenantName }: SidebarProps) {
   const pathname = usePathname();
 
   const visibleItems = navItems.filter(
-    (item) => !item.roles || item.roles.includes(role),
+    (item) => (item.isPlatformOnly ? isPlatformAdmin : !item.roles || item.roles.includes(role)),
   );
 
   // 「在庫管理」と「棚卸」のように階層が重なる場合は、最も詳しく一致した項目だけを選択中にする

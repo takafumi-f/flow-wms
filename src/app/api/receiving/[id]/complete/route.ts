@@ -2,11 +2,12 @@ import { NextRequest, NextResponse } from 'next/server';
 import {
   requireWarehouseRole, isSessionUser, BusinessError, toErrorResponse,
 } from '@/lib/api-helpers';
+import { recordAudit } from '@/lib/audit';
 import sql from '@/lib/db';
 
 // 残数がある入荷予定を、不足のまま入荷完了にする
 export async function POST(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
   const user = await requireWarehouseRole('operator');
@@ -17,7 +18,7 @@ export async function POST(
   try {
     const result = await sql.begin(async (tx) => {
       const [order] = await tx`
-        SELECT status FROM receiving_orders
+        SELECT status, order_number FROM receiving_orders
         WHERE id = ${id} AND warehouse_id = ${user.warehouseId}
         FOR UPDATE
       `;
@@ -39,6 +40,11 @@ export async function POST(
       await tx`
         UPDATE receiving_orders SET status = 'completed', received_at = NOW() WHERE id = ${id}
       `;
+      await recordAudit(tx, req.headers, user, {
+        action: 'complete',
+        targetType: 'receiving_order', targetId: id, targetLabel: order.order_number,
+        after: { shortage_lines: counts.shortage },
+      });
       return { success: true, shortageLines: counts.shortage as number };
     });
 

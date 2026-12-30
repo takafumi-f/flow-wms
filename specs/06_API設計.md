@@ -17,11 +17,13 @@
 
 ### 認証
 
-すべての保護されたエンドポイントは HTTP ヘッダーに Bearer トークンを必要とする。
+NextAuth が発行する署名付きの Cookie（JWT）で認証する。
 
-```
-Authorization: Bearer <JWT_TOKEN>
-```
+- リクエストごとに、ユーザーが有効か、現在のロールと担当倉庫は何かをDBで確認する。Cookie に入っている値は、本人を特定するためだけに使う
+- 契約を停止した会社（`tenants.is_active` が false）のユーザーは、無効にしたユーザーと同じに扱う。データは残るため、契約を再開すれば元どおり使える
+- 無効にしたユーザーの Cookie は受け付けず、削除する。API は401を返し、画面はログイン画面へ移動する
+- 無操作のまま60分たつと、再ログインが必要になる（NF-SEC-05）
+- DBに接続できない間は確認できないため、Cookie を残す。DBが復旧すれば、ログインし直さずに作業を続けられる
 
 ### エラーレスポンス形式
 
@@ -122,7 +124,8 @@ Authorization: Bearer <JWT_TOKEN>
 }
 ```
 
-- **備考:** NextAuth の credentials provider を使用。レート制限: 5回/分。
+- **備考:** NextAuth の credentials provider を使用。
+- **ログイン失敗のロック（NF-SEC-04）:** 5回続けて失敗すると、30分間ログインできない。ロック中は、正しいパスワードでも拒否する。30分たつか、admin がパスワードを再設定すると解除される。パスワードを確かめる前に回数を数えるため、同時に大量に試しても5回を超えて確かめられない。
 
 ---
 
@@ -264,6 +267,25 @@ Authorization: Bearer <JWT_TOKEN>
 | 400 | 入力内容の形式誤り、存在しない日付（2026-02-31 など） |
 | 409 | 同じ倉庫で伝票番号が重複 |
 | 422 | 商品または取引先が、自分の会社に登録されていない |
+
+---
+
+### API-060: 入荷予定の一括取込
+
+- **メソッド:** POST
+- **パス:** `/api/receiving/import`
+- **説明:** CSVの入荷予定を、ログインユーザーの担当倉庫にまとめて登録する。列と決まりは SC-020 のとおり。1件でも誤りがあれば、1件も登録しない。
+- **認証:** 必要（operator 以上）
+- **リクエスト Body:** CSVファイルの内容（`Content-Type: text/csv`）
+- **レスポンス（成功 201）:** `{ "count": 8 }`（登録した入荷予定の数）
+- **レスポンス（エラー）:** 400（CSVとして読めない、列の名前の誤り、行数の超過）、403（権限がない）、409（同時に同じ入荷番号が登録された）、413（1MBを超えた）、422（行の誤り。`details` に行番号と内容を返す）
+
+```json
+{
+  "error": "3か所に誤りがあるため、登録していません",
+  "details": { "total": 3, "errors": [{ "line": 2, "message": "「単価(円)」は0以上の整数で入力してください" }] }
+}
+```
 
 ---
 
@@ -559,6 +581,7 @@ Authorization: Bearer <JWT_TOKEN>
 | 400 | 入力内容の形式誤り、存在しない日付（2026-02-31 など） |
 | 409 | 同じ倉庫で伝票番号が重複 |
 | 422 | 商品または取引先が、自分の会社に登録されていない |
+- **備考:** 当月の受注数が契約の上限に達している場合は422を返す（SC-031）
 
 ---
 
@@ -983,6 +1006,28 @@ Authorization: Bearer <JWT_TOKEN>
 
 ---
 
+### API-061: ピッキングリストの印刷
+
+- **メソッド:** GET
+- **パス:** `/api/shipping/[id]/picking-list`
+- **説明:** まだピッキングしていない分のピッキングリストを、PDFで返す。内容は SC-036 のとおり。
+- **認証:** 必要（operator 以上）
+- **レスポンス（成功 200）:** PDF（`application/pdf`）
+- **レスポンス（エラー）:** 404（出荷指示がない）、422（ピッキングが完了している、またはキャンセル済み）
+
+---
+
+### API-062: 納品書の印刷
+
+- **メソッド:** GET
+- **パス:** `/api/shipping/[id]/delivery-note`
+- **説明:** 納品書をPDFで返す。内容は SC-036 のとおり。
+- **認証:** 必要（viewer 以上）
+- **レスポンス（成功 200）:** PDF（`application/pdf`）
+- **レスポンス（エラー）:** 404（出荷指示がない）、422（ピッキングが完了していない、またはキャンセル済み）
+
+---
+
 ## 在庫管理 API
 
 ### API-018: 在庫一覧取得
@@ -1404,6 +1449,25 @@ Authorization: Bearer <JWT_TOKEN>
 
 ---
 
+### API-059: 品目の一括取込
+
+- **メソッド:** POST
+- **パス:** `/api/items/import`
+- **説明:** CSVの商品をまとめて登録する。列と決まりは SC-060 のとおり。1件でも誤りがあれば、1件も登録しない。
+- **認証:** 必要（manager 以上）
+- **リクエスト Body:** CSVファイルの内容（`Content-Type: text/csv`）
+- **レスポンス（成功 201）:** `{ "count": 120 }`（登録した商品の数）
+- **レスポンス（エラー）:** 400（CSVとして読めない、列の名前の誤り、行数の超過）、403（権限がない）、409（同時に同じ商品コードが登録された）、413（1MBを超えた）、422（行の誤り。`details` に行番号と内容を返す）
+
+```json
+{
+  "error": "3か所に誤りがあるため、登録していません",
+  "details": { "total": 3, "errors": [{ "line": 2, "message": "「単価(円)」は0以上の整数で入力してください" }] }
+}
+```
+
+---
+
 ### API-031: 品目詳細取得
 
 - **状態:** 後続で対応
@@ -1542,6 +1606,80 @@ Authorization: Bearer <JWT_TOKEN>
 
 ---
 
+## アカウント API
+
+### API-057: アカウント作成
+
+- **メソッド:** POST
+- **パス:** `/api/signup`
+- **説明:** 会社・倉庫・最初の管理者を登録する。フリープランで始まる。途中で失敗した場合は、何も登録しない。
+- **認証:** 不要（`SIGNUP_ENABLED` で受け付けている場合だけ）
+- **リクエスト Body:** `companyName`、`warehouseName`、`name`、`email`、`password`
+- **レスポンス（成功 201）:** `{ "success": true }`
+- **レスポンス（エラー）:** 400（形式誤り）、404（受け付けていない）、409（メールアドレスの重複）
+
+---
+
+### API-058: パスワード変更
+
+- **メソッド:** PUT
+- **パス:** `/api/account/password`
+- **説明:** ログイン中のユーザーが、自分のパスワードを変更する。変更すると、それまでのログインはすべて無効になる。
+- **認証:** 必要（viewer 以上）
+- **リクエスト Body:** `currentPassword`、`newPassword`
+- **レスポンス（成功 200）:** `{ "success": true }`
+- **レスポンス（エラー）:** 400（形式誤り）、422（現在のパスワードの誤り、現在と同じパスワード）、429（続けて間違えたためロック中）
+
+---
+
+## 運営会社向け API
+
+### API-056: 契約会社の一覧取得
+
+- **メソッド:** GET
+- **パス:** `/api/admin/clients`
+- **説明:** FLOW WMS を契約している会社の一覧を、有効なユーザーと倉庫の数とともに返す。
+- **認証:** 必要（運営会社の admin）
+- **レスポンス（エラー）:** 403（admin ではない、または運営会社ではない）
+
+---
+
+### API-065: 契約会社の更新
+
+- **メソッド:** PUT
+- **パス:** `/api/admin/clients/[id]`
+- **説明:** 契約会社のプラン・上限・有効/無効を更新する。ルールは SC-064 のとおり。
+- **認証:** 必要（運営会社の admin）
+- **リクエスト Body:** `plan`（`free` / `starter` / `growth` / `enterprise`）、`isActive`、`maxOrdersPerMonth`・`maxUsers`・`maxWarehouses`（1以上の整数。`enterprise` 以外では必須、`enterprise` では無視する）
+- **レスポンス（成功 200）:** 更新後の契約会社
+- **レスポンス（エラー）:** 400（形式誤り）、403（運営会社の admin ではない）、404（対象がない）、422（運営会社の無効化）
+
+---
+
+### API-066: 倉庫登録
+
+- **メソッド:** POST
+- **パス:** `/api/warehouses`
+- **説明:** 自分の会社の倉庫を登録する。
+- **認証:** 必要（admin）
+- **リクエスト Body:** `code`、`name`、`address`（任意）、`tel`（任意）
+- **レスポンス（成功 201）:** 登録した倉庫
+- **レスポンス（エラー）:** 400（形式誤り）、403（権限がない）、409（コードの重複）、422（契約の倉庫数の上限）
+
+---
+
+### API-067: 倉庫更新
+
+- **メソッド:** PUT
+- **パス:** `/api/warehouses/[id]`
+- **説明:** 倉庫の名前・住所・電話番号・有効/無効を更新する。コードは変更できない。
+- **認証:** 必要（admin）
+- **リクエスト Body:** `name`、`address`（任意）、`tel`（任意）、`isActive`
+- **レスポンス（成功 200）:** 更新後の倉庫
+- **レスポンス（エラー）:** 400（形式誤り）、403（権限がない）、404（対象がない）、422（契約の倉庫数の上限、担当者・在庫・未完了の入出荷がある倉庫の無効化）
+
+---
+
 ## KPI・レポート API
 
 ### API-044: 当日 KPI 取得
@@ -1632,52 +1770,97 @@ Authorization: Bearer <JWT_TOKEN>
 
 - **メソッド:** GET
 - **パス:** `/api/reports/operations`
-- **説明:** オペレーター別・日付別の作業実績レポートを取得する。
+- **説明:** 作業者別・日別の作業実績を取得する。集計ルールは SC-072 のとおり。
 - **認証:** 必要（manager 以上）
 - **リクエスト Query:**
 
 | パラメータ | 型 | 必須 | 説明 |
 |-----------|-----|------|------|
-| `date_from` | string | 必須 | 開始日 |
-| `date_to` | string | 必須 | 終了日 |
-| `operator_id` | string | 任意 | オペレーター ID |
-| `type` | string | 任意 | `receiving` / `picking` / `all` |
+| `dateFrom` | string | 任意 | 開始日。省略時は、今日を含む直近30日間の初日 |
+| `dateTo` | string | 任意 | 終了日。省略時は今日。期間は最長92日 |
+| `userId` | string | 任意 | 作業者のID |
+| `format` | string | 任意 | `csv` を指定するとCSVを返す |
 
 - **レスポンス（成功 200）:**
 
 ```json
 {
-  "date_from": "2026-06-01",
-  "date_to": "2026-06-24",
-  "summary": {
-    "total_receiving_operations": 45,
-    "total_picking_operations": 120,
-    "total_items_handled": 8500
-  },
-  "by_operator": [
+  "dateFrom": "2026-06-01",
+  "dateTo": "2026-06-24",
+  "workers": [
     {
-      "operator": {
-        "id": "usr_01HXYZ",
-        "name": "山田 太郎"
-      },
-      "receiving_operations": 15,
-      "picking_operations": 45,
-      "items_handled": 3200,
-      "average_picking_time_minutes": 16,
-      "picking_accuracy_rate": 0.998,
-      "working_days": 20
+      "name": "山田 太郎",
+      "receivingCount": 15,
+      "receivingQty": 1200,
+      "pickingCount": 45,
+      "pickingQty": 320,
+      "picksPerHour": 11.3,
+      "workingDays": 20
     }
   ],
-  "by_date": [
+  "days": [
+    { "date": "2026-06-01", "receivingCount": 3, "pickingCount": 8 }
+  ]
+}
+```
+
+- **レスポンス（エラー）:** 400（日付の誤り、未来の日付、92日を超える期間）
+
+---
+
+### API-063: 入出荷日報取得
+
+- **メソッド:** GET
+- **パス:** `/api/reports/daily`
+- **説明:** 指定した日の入出荷実績を取得する。集計ルールは SC-070 のとおり。
+- **認証:** 必要（manager 以上）
+- **リクエスト Query:** `date`（任意: 省略時は今日）、`format`（任意: `csv` または `pdf`）
+- **レスポンス（成功 200）:**
+
+```json
+{
+  "date": "2026-06-24",
+  "receiving": {
+    "itemCount": 8,
+    "quantity": 580,
+    "orders": [
+      { "orderNumber": "PO-0002", "partnerName": "XYZ商事", "itemCount": 3, "quantity": 250 }
+    ]
+  },
+  "shipping": { "itemCount": 0, "quantity": 0, "orders": [] }
+}
+```
+
+- **レスポンス（エラー）:** 400（日付の誤り、未来の日付）
+
+---
+
+### API-064: 在庫レポート取得
+
+- **メソッド:** GET
+- **パス:** `/api/reports/inventory`
+- **説明:** 指定した日の終わりの時点の在庫を、商品ごとに取得する。集計ルールは SC-071 のとおり。
+- **認証:** 必要（manager 以上）
+- **リクエスト Query:** `date`（任意: 省略時は今日）、`format`（任意: `csv` または `pdf`）
+- **レスポンス（成功 200）:** 過去の日付では、`availableQty` と `expiringItemCount` は null
+
+```json
+{
+  "date": "2026-06-24",
+  "summary": {
+    "itemCount": 48, "quantity": 12480, "amount": 2450000,
+    "lowStockItemCount": 3, "expiringItemCount": 5
+  },
+  "items": [
     {
-      "date": "2026-06-24",
-      "receiving_operations": 3,
-      "picking_operations": 8,
-      "items_handled": 580
+      "code": "ITM002", "name": "商品B", "unit": "個", "quantity": 30, "availableQty": 30,
+      "unitPrice": 500, "amount": 15000, "warnings": ["発注点以下"]
     }
   ]
 }
 ```
+
+- **レスポンス（エラー）:** 400（日付の誤り、未来の日付）、422（PDFで2,000件を超える）
 
 ---
 
@@ -1867,7 +2050,7 @@ Authorization: Bearer <JWT_TOKEN>
 | API-043 | - | - | ユーザー削除（廃止） | - |
 | API-044 | GET | `/api/reports/kpi/daily` | 当日 KPI 取得 | viewer 以上 |
 | API-045 | GET | `/api/reports/kpi/trends` | KPI 推移グラフ用データ取得 | viewer 以上 |
-| API-046 | GET | `/api/reports/operations` | 作業実績レポート取得 | manager 以上 |
+| API-046 | GET | `/api/reports/operations` | 作業実績レポート取得・CSV出力 | manager 以上 |
 | API-047 | GET | `/api/shipping/[id]/picking` | ピッキング候補の在庫一覧取得 | operator 以上 |
 | API-048 | POST | `/api/shipping/[id]/picking` | ピッキング実績登録 | operator 以上 |
 | API-049 | GET | `/api/inventory/detail` | 在庫明細の検索 | viewer 以上 |
@@ -1877,5 +2060,17 @@ Authorization: Bearer <JWT_TOKEN>
 | API-053 | POST | `/api/stocktakes/[id]/cancel` | 棚卸の中止 | manager 以上 |
 | API-054 | GET | `/api/billing` | 請求明細取得・CSV出力 | manager 以上 |
 | API-055 | PUT | `/api/shipping/[id]` | 出荷指示の更新・キャンセル | operator 以上（ピッキング開始後のキャンセルは manager 以上） |
+| API-056 | GET | `/api/admin/clients` | 契約会社の一覧取得 | 運営会社の admin |
+| API-057 | POST | `/api/signup` | アカウント作成 | 不要 |
+| API-058 | PUT | `/api/account/password` | パスワード変更 | viewer 以上 |
+| API-059 | POST | `/api/items/import` | 品目の一括取込（CSV） | manager 以上 |
+| API-060 | POST | `/api/receiving/import` | 入荷予定の一括取込（CSV） | operator 以上 |
+| API-061 | GET | `/api/shipping/[id]/picking-list` | ピッキングリストの印刷（PDF） | operator 以上 |
+| API-062 | GET | `/api/shipping/[id]/delivery-note` | 納品書の印刷（PDF） | viewer 以上 |
+| API-063 | GET | `/api/reports/daily` | 入出荷日報取得・CSV/PDF出力 | manager 以上 |
+| API-064 | GET | `/api/reports/inventory` | 在庫レポート取得・CSV/PDF出力 | manager 以上 |
+| API-065 | PUT | `/api/admin/clients/[id]` | 契約会社のプラン・上限の更新 | 運営会社の admin |
+| API-066 | POST | `/api/warehouses` | 倉庫登録 | admin |
+| API-067 | PUT | `/api/warehouses/[id]` | 倉庫更新・無効化 | admin |
 | WS-001 | WS | `ws://host/ws/dashboard` | ダッシュボードリアルタイム更新 | 全ロール |
 | WS-002 | WS | `ws://host/ws/picking/[taskId]` | ピッキング進捗リアルタイム更新 | operator 以上 |

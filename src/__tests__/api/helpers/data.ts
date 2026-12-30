@@ -29,7 +29,10 @@ export async function createTenant(overrides: Row = {}): Promise<Tenant> {
     name: 'テスト会社', plan: 'starter', max_users: 10, ...overrides,
   });
   const warehouse = await addWarehouse(tenant.id);
-  const user = (role: UserRole) => addUser(tenant.id, warehouse.id, { role });
+  const user = async (role: UserRole) => ({
+    ...await addUser(tenant.id, warehouse.id, { role }),
+    isPlatformOwner: tenant.is_platform_owner as boolean,
+  });
   return {
     id: tenant.id,
     warehouseId: warehouse.id,
@@ -57,6 +60,7 @@ export async function addUser(
   });
   return {
     id: row.id, tenantId, warehouseId, name: row.name, email: row.email, role: row.role,
+    isPlatformOwner: false,
   };
 }
 
@@ -118,6 +122,16 @@ export async function countOrders(table: 'receiving_orders' | 'shipping_orders',
     SELECT COUNT(*)::int AS cnt FROM ${sql(table)} WHERE warehouse_id = ${t.warehouseId}
   `;
   return row.cnt as number;
+}
+
+// 会社の監査ログを、記録した順に返す
+export async function getAuditLogs(tenantId: string) {
+  return [...await sql`
+    SELECT user_id AS "userId", user_name AS "userName", host(ip_address) AS ip, action,
+           target_type AS "targetType", target_id AS "targetId", target_label AS label,
+           before_data AS before, after_data AS after
+    FROM audit_logs WHERE tenant_id = ${tenantId} ORDER BY id
+  `];
 }
 
 // 倉庫の在庫を、棚・ロット・期限の順に返す

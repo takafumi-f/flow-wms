@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireWarehouseRole, isSessionUser, apiError } from '@/lib/api-helpers';
+import { recordAudit } from '@/lib/audit';
 import { ShipSchema } from '@/lib/schemas';
+import { getChanges } from '@/lib/utils/audit';
 import { getShipBlockReason, type ShipBlockReason } from '@/lib/utils/shipping-inspection';
 import { isUuid } from '@/lib/utils/uuid';
 import sql from '@/lib/db';
@@ -31,7 +33,7 @@ export async function POST(
   try {
     return await sql.begin(async (tx) => {
       const [order] = await tx`
-        SELECT status
+        SELECT status, order_number, shipping_carrier, tracking_number
         FROM shipping_orders
         WHERE id = ${id}
           AND warehouse_id = ${user.warehouseId}
@@ -65,6 +67,11 @@ export async function POST(
         WHERE id = ${id}
         RETURNING *
       `;
+      await recordAudit(tx, req.headers, user, {
+        action: 'ship',
+        targetType: 'shipping_order', targetId: id, targetLabel: order.order_number,
+        ...getChanges(order, updated),
+      });
       return NextResponse.json(updated);
     });
   } catch (err) {

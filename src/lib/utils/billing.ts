@@ -1,3 +1,5 @@
+import { toCsv } from '@/lib/utils/csv';
+
 export interface BillingInput {
   storageDays: number;
   locationCount: number;
@@ -124,10 +126,9 @@ export function getBillingPeriod(year: number, month: number, today: string): Bi
 
 // Excel で文字化けしないように、BOM付き・CRLF区切りで出力する
 export function toBillingCsv(lines: BillingLine[], total: number): string {
-  const rows = [
+  return toCsv([
     ['項目', '数量', '単位', '単価', '金額'],
     ...lines.map((l) => [l.label, l.quantity, l.unit, l.unitPrice, l.amount]),
     ['合計（税抜）', '', '', '', total],
-  ];
-  return `\uFEFF${rows.map((r) => r.join(',')).join('\r\n')}\r\n`;
+  ]);
 }

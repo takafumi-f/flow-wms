@@ -2,8 +2,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import {
   requireSession, requireRole, isSessionUser, apiError, isUniqueViolation, paginate, toErrorResponse,
 } from '@/lib/api-helpers';
+import { recordAudit } from '@/lib/audit';
 import { ItemSchema, PaginationSchema } from '@/lib/schemas';
 import { toLikePattern } from '@/lib/utils/search';
+import { getRecordValues } from '@/lib/utils/audit';
 import sql from '@/lib/db';
 import { z } from 'zod';
 
@@ -49,21 +51,28 @@ export async function POST(req: NextRequest) {
   if (!parsed.success) return apiError('入力内容に誤りがあります', 400, parsed.error.flatten());
 
   try {
-    const [item] = await sql`
-      INSERT INTO items (
-        tenant_id, code, name, name_kana, category, unit,
-        weight_g, barcode, lot_managed, expiry_managed,
-        reorder_point, reorder_qty, unit_price
-      ) VALUES (
-        ${user.tenantId}, ${parsed.data.code}, ${parsed.data.name},
-        ${parsed.data.nameKana || null}, ${parsed.data.category || null},
-        ${parsed.data.unit}, ${parsed.data.weightG ?? null},
-        ${parsed.data.barcode || null}, ${parsed.data.lotManaged},
-        ${parsed.data.expiryManaged}, ${parsed.data.reorderPoint ?? null},
-        ${parsed.data.reorderQty ?? null}, ${parsed.data.unitPrice}
-      )
-      RETURNING *
-    `;
+    const item = await sql.begin(async (tx) => {
+      const [created] = await tx`
+        INSERT INTO items (
+          tenant_id, code, name, name_kana, category, unit,
+          weight_g, barcode, lot_managed, expiry_managed,
+          reorder_point, reorder_qty, unit_price
+        ) VALUES (
+          ${user.tenantId}, ${parsed.data.code}, ${parsed.data.name},
+          ${parsed.data.nameKana || null}, ${parsed.data.category || null},
+          ${parsed.data.unit}, ${parsed.data.weightG ?? null},
+          ${parsed.data.barcode || null}, ${parsed.data.lotManaged},
+          ${parsed.data.expiryManaged}, ${parsed.data.reorderPoint ?? null},
+          ${parsed.data.reorderQty ?? null}, ${parsed.data.unitPrice}
+        )
+        RETURNING *
+      `;
+      await recordAudit(tx, req.headers, user, {
+        action: 'create', targetType: 'item', targetId: created.id, targetLabel: created.code,
+        after: getRecordValues(created),
+      });
+      return created;
+    });
     return NextResponse.json(item, { status: 201 });
   } catch (err) {
     if (isUniqueViolation(err)) {

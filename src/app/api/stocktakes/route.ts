@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import {
   requireWarehouseRole, isSessionUser, apiError, BusinessError, toErrorResponse,
 } from '@/lib/api-helpers';
+import { recordAudit } from '@/lib/audit';
 import { StocktakeSchema } from '@/lib/schemas';
 import sql from '@/lib/db';
 
@@ -49,6 +50,10 @@ export async function POST(req: NextRequest) {
       `;
       if (lines.count === 0) throw new BusinessError('対象の在庫がありません', 422);
 
+      await recordAudit(tx, req.headers, user, {
+        action: 'create', targetType: 'stocktake', targetId: stocktake.id, targetLabel: name,
+        after: { target_date: targetDate, line_count: lines.count },
+      });
       return { id: stocktake.id as string, lineCount: lines.count };
     });
     return NextResponse.json(result, { status: 201 });
