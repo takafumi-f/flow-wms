@@ -1,6 +1,7 @@
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { auth } from '@/lib/auth';
+import { hasRole } from '@/lib/utils/role';
 import { isUuid } from '@/lib/utils/uuid';
 import { Card, CardContent } from '@/components/ui/card';
 import { ShippingStatusBadge } from '@/components/ui/badge';
@@ -52,6 +53,7 @@ export default async function ShippingInspectPage({
 
   const order = await getOrder(id, session.user.warehouseId);
   if (!order) notFound();
+  if (!hasRole(session.user.role, 'operator')) redirect(`/shipping/${id}`);
 
   return (
     <div className="max-w-3xl space-y-4">
