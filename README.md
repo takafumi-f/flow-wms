@@ -42,7 +42,6 @@ Amazon/楽天/Shopifyとの自動連携と、ヤマト/佐川/ゆうパック送
 - **フレームワーク**: Next.js 15 (App Router)
 - **言語**: TypeScript
 - **データベース**: PostgreSQL
-- **キャッシュ**: Redis
 - **スタイリング**: Tailwind CSS
 - **ORM**: Prisma（予定）
 - **コンテナ**: Docker / Docker Compose

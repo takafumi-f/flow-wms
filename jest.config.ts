@@ -32,7 +32,6 @@ const config: Config = {
   collectCoverageFrom: [
     'src/lib/**/*.ts',
     'src/app/api/**/*.ts',
-    '!src/lib/redis.ts',
   ],
 };
 
