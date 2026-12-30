@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { GET as list, POST as create } from '@/app/api/receiving/route';
 import { GET as detail, PUT as update } from '@/app/api/receiving/[id]/route';
-import { POST as complete } from '@/app/api/receiving/[id]/complete/route';
+import { POST as inspect } from '@/app/api/receiving/[id]/inspect/route';
 import { loginAs } from './helpers/auth';
 import {
-  addItem, addPartner, addReceiving, countOrders, createTenant, find, type Tenant,
+  addItem, addLocation, addPartner, addReceiving, countOrders, createTenant, find, getQuantities,
+  type Tenant,
 } from './helpers/data';
 import { call, callAtOnce, muteErrorLog } from './helpers/request';
 
@@ -192,33 +193,50 @@ describe('入荷予定の詳細と更新', () => {
     expect((await call(update, { id })).status).toBe(400);
   });
 
-  it('[A-RCV-13] 更新のAPIでは、入荷完了にできない', async () => {
+  it('[A-RCV-13] 更新のAPIでは、キャンセル以外の状態に変更できない', async () => {
     const { id } = await addReceiving(tenant, []);
-    expect((await call(update, { id, body: { status: 'completed' } })).status).toBe(400);
+    for (const status of ['pending', 'in_progress', 'completed']) {
+      expect((await call(update, { id, body: { status } })).status).toBe(400);
+    }
     expect(await statusOf(id)).toBe('pending');
   });
 
   it('[A-RCV-14] 入荷完了・キャンセル済みの入荷予定は、更新できない', async () => {
     for (const status of ['completed', 'cancelled']) {
       const { id } = await addReceiving(tenant, [], { status });
-      for (const body of [{ status: 'pending' }, { note: '変更' }]) {
+      for (const body of [{ status: 'cancelled' }, { note: '変更' }]) {
         expect((await call(update, { id, body })).status).toBe(422);
       }
       expect(await find('receiving_orders', id)).toMatchObject({ status, note: null });
     }
   });
 
-  it('[A-RCV-19] 入荷完了と同時に行ったキャンセルは受け付けない', async () => {
+  it('[A-RCV-20] 1点でも検品した入荷予定は、キャンセルできない', async () => {
     const { id } = await addReceiving(tenant, [
-      { item_id: itemId, ordered_qty: 10, received_qty: 5 },
+      { item_id: itemId, ordered_qty: 10 }, { item_id: itemId, ordered_qty: 5, received_qty: 1 },
     ], { status: 'in_progress' });
-    const statuses = await callAtOnce(
-      { table: 'receiving_orders', id },
-      () => call(complete, { id, body: {} }),
-      () => call(update, { id, body: { status: 'cancelled' } }),
-    );
-    expect(statuses).toEqual([200, 422]);
-    expect(await statusOf(id)).toBe('completed');
+    expect((await call(update, { id, body: { status: 'cancelled' } })).status).toBe(422);
+    expect(await statusOf(id)).toBe('in_progress');
+    expect((await call(update, { id, body: { note: '残りは明日' } })).body)
+      .toMatchObject({ status: 'in_progress', note: '残りは明日' });
+  });
+
+  it('[A-RCV-19] 検品と同時にキャンセルしても、先に処理した方だけを受け付ける', async () => {
+    await addLocation(tenant, 'A-01');
+    const race = async (isInspectFirst: boolean) => {
+      const { id, lineIds: [lineId] } = await addReceiving(tenant, [
+        { item_id: itemId, ordered_qty: 10 },
+      ]);
+      const operations = [
+        () => call(inspect, { id, body: { lineId, scannedQty: 4, locationCode: 'A-01' } }),
+        () => call(update, { id, body: { status: 'cancelled' } }),
+      ];
+      if (!isInspectFirst) operations.reverse();
+      const statuses = await callAtOnce({ table: 'receiving_orders', id }, ...operations);
+      return [statuses, await statusOf(id), await getQuantities(tenant)];
+    };
+    expect(await race(false)).toEqual([[200, 409], 'cancelled', []]);
+    expect(await race(true)).toEqual([[200, 422], 'in_progress', [4]]);
   });
 
   it.failing('[A-RCV-17] 形式の違うIDは、見つからないものとして扱う', async () => {
