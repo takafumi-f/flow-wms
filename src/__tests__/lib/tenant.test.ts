@@ -1,9 +1,4 @@
-import {
-  getPlanLimits,
-  isWithinPlanLimit,
-  calcUsagePercent,
-  getUpgradeRecommendation,
-} from '@/lib/utils/tenant';
+import { getPlanLimits, isWithinPlanLimit, calcUsagePercent } from '@/lib/utils/tenant';
 
 describe('getPlanLimits', () => {
   it('[U-TEN-01] フリープランの上限', () => {
@@ -72,25 +67,5 @@ describe('calcUsagePercent', () => {
 
   it('[U-TEN-13] 使用率は整数に丸める', () => {
     expect(calcUsagePercent(1, 3)).toBe(33);
-  });
-});
-
-describe('getUpgradeRecommendation', () => {
-  it('[U-TEN-14] 使用率80%未満なら上位プランを勧めない', () => {
-    expect(getUpgradeRecommendation('free', 79)).toBeNull();
-  });
-
-  it('[U-TEN-15] 使用率80%で1つ上のプランを勧める', () => {
-    expect(getUpgradeRecommendation('free', 80)).toBe('starter');
-    expect(getUpgradeRecommendation('starter', 80)).toBe('growth');
-    expect(getUpgradeRecommendation('growth', 80)).toBe('enterprise');
-  });
-
-  it('[U-TEN-16] 最上位プランには勧めない', () => {
-    expect(getUpgradeRecommendation('enterprise', 100)).toBeNull();
-  });
-
-  it('[U-TEN-17] 使用率80%超でも上位プランを勧める', () => {
-    expect(getUpgradeRecommendation('free', 99)).toBe('starter');
   });
 });

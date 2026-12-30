@@ -25,10 +25,3 @@ export function calcUsagePercent(current: number, limit: number): number {
   if (limit === Infinity || limit === 0) return 0;
   return Math.min(100, Math.round((current / limit) * 100));
 }
-
-export function getUpgradeRecommendation(plan: Plan, usagePct: number): Plan | null {
-  if (usagePct < 80) return null;
-  const order: Plan[] = ['free', 'starter', 'growth', 'enterprise'];
-  const idx = order.indexOf(plan);
-  return idx < order.length - 1 ? order[idx + 1] : null;
-}

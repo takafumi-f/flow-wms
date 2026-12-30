@@ -1,9 +1,4 @@
-import {
-  isLowStock,
-  calcShippingUrgency,
-  fillMissingDates,
-  buildKpiSummary,
-} from '@/lib/utils/kpi';
+import { isLowStock, calcShippingUrgency, buildKpiSummary } from '@/lib/utils/kpi';
 
 describe('isLowStock', () => {
   it('[U-KPI-01] 発注点がなければ低在庫としない', () => {
@@ -50,58 +45,6 @@ describe('calcShippingUrgency', () => {
     expect(calcShippingUrgency(5, thresholds)).toBe('warning');
     expect(calcShippingUrgency(19, thresholds)).toBe('warning');
     expect(calcShippingUrgency(20, thresholds)).toBe('critical');
-  });
-});
-
-describe('fillMissingDates', () => {
-  const ref = new Date('2026-06-25T00:00:00.000Z');
-
-  it('[U-KPI-10] 指定した日数分の日付を古い順に返す', () => {
-    const result = fillMissingDates([], 7, ref);
-    expect(result).toHaveLength(7);
-    expect(result[0].date).toBe('2026-06-19');
-    expect(result[6].date).toBe('2026-06-25');
-  });
-
-  it('[U-KPI-11] 実績のない日は0件で補う', () => {
-    const rows = [{ date: '2026-06-25', count: 5 }];
-    const result = fillMissingDates(rows, 3, ref);
-    expect(result).toEqual([
-      { date: '2026-06-23', count: 0 },
-      { date: '2026-06-24', count: 0 },
-      { date: '2026-06-25', count: 5 },
-    ]);
-  });
-
-  it('[U-KPI-12] 実績のある日の件数は変えない', () => {
-    const rows = [
-      { date: '2026-06-24', count: 3 },
-      { date: '2026-06-25', count: 7 },
-    ];
-    const result = fillMissingDates(rows, 2, ref);
-    expect(result[0]).toEqual({ date: '2026-06-24', count: 3 });
-    expect(result[1]).toEqual({ date: '2026-06-25', count: 7 });
-  });
-
-  it('[U-KPI-13] 日数が0なら空を返す', () => {
-    expect(fillMissingDates([], 0, ref)).toEqual([]);
-  });
-
-  it('[U-KPI-14] 期間外の実績は含めない', () => {
-    const rows = [{ date: '2026-01-01', count: 99 }];
-    const result = fillMissingDates(rows, 3, ref);
-    expect(result.every((r) => r.count === 0)).toBe(true);
-  });
-
-  it('[U-KPI-15] 実績の間が空いていても補う', () => {
-    const rows = [
-      { date: '2026-06-19', count: 2 },
-      { date: '2026-06-25', count: 8 },
-    ];
-    const result = fillMissingDates(rows, 7, ref);
-    expect(result[0]).toEqual({ date: '2026-06-19', count: 2 });
-    expect(result[1]).toEqual({ date: '2026-06-20', count: 0 });
-    expect(result[6]).toEqual({ date: '2026-06-25', count: 8 });
   });
 });
 

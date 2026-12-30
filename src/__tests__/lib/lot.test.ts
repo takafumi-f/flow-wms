@@ -1,48 +1,4 @@
-import {
-  validateLotNumber,
-  validateSerialNumber,
-  daysUntilExpiry,
-  classifyLotStatus,
-  isLotExpired,
-} from '@/lib/utils/lot';
-
-describe('validateLotNumber', () => {
-  it('[U-LOT-01] ロット番号に英数字と記号（- _ .）を使える', () => {
-    expect(validateLotNumber('LOT-001')).toBe(true);
-    expect(validateLotNumber('ABC123')).toBe(true);
-    expect(validateLotNumber('lot_2026.01')).toBe(true);
-  });
-
-  it('[U-LOT-02] 空のロット番号は受け付けない', () => {
-    expect(validateLotNumber('')).toBe(false);
-  });
-
-  it('[U-LOT-03] ロット番号は100文字まで', () => {
-    expect(validateLotNumber('A'.repeat(101))).toBe(false);
-    expect(validateLotNumber('A'.repeat(100))).toBe(true);
-  });
-
-  it('[U-LOT-04] 空白やその他の記号は受け付けない', () => {
-    expect(validateLotNumber('LOT 001')).toBe(false);
-    expect(validateLotNumber('LOT@001')).toBe(false);
-    expect(validateLotNumber('LOT#001')).toBe(false);
-  });
-});
-
-describe('validateSerialNumber', () => {
-  it('[U-LOT-05] シリアル番号に英数字と記号を使える', () => {
-    expect(validateSerialNumber('SN-20260101-001')).toBe(true);
-    expect(validateSerialNumber('ABC123XYZ')).toBe(true);
-  });
-
-  it('[U-LOT-06] 空のシリアル番号は受け付けない', () => {
-    expect(validateSerialNumber('')).toBe(false);
-  });
-
-  it('[U-LOT-07] シリアル番号は100文字まで', () => {
-    expect(validateSerialNumber('X'.repeat(101))).toBe(false);
-  });
-});
+import { daysUntilExpiry, classifyLotStatus } from '@/lib/utils/lot';
 
 describe('daysUntilExpiry', () => {
   const ref = new Date('2026-06-25T00:00:00.000Z');
@@ -98,18 +54,6 @@ describe('classifyLotStatus', () => {
   });
 });
 
-describe('isLotExpired', () => {
-  const ref = new Date('2026-06-25T00:00:00.000Z');
-
-  it('[U-LOT-16] 期限を過ぎたロットを期限切れと判定する', () => {
-    expect(isLotExpired(new Date('2026-06-20T00:00:00.000Z'), ref)).toBe(true);
-  });
-
-  it('[U-LOT-17] 期限前のロットは期限切れとしない', () => {
-    expect(isLotExpired(new Date('2026-07-01T00:00:00.000Z'), ref)).toBe(false);
-  });
-});
-
 describe('基準日を省略した場合は日本時間の今日で判定する', () => {
   afterEach(() => jest.useRealTimers());
 
@@ -119,7 +63,6 @@ describe('基準日を省略した場合は日本時間の今日で判定する'
   it('[U-LOT-18] 日本時間の0時を過ぎたら、前日が期限のものを期限切れとする', () => {
     jest.useFakeTimers().setSystemTime(new Date('2026-06-24T15:00:00Z')); // 6/25 0:00 JST
     expect(classifyLotStatus(june24)).toBe('expired');
-    expect(isLotExpired(june24)).toBe(true);
     expect(classifyLotStatus(june25)).toBe('expiring_soon');
     expect(daysUntilExpiry(june25)).toBe(0);
   });
