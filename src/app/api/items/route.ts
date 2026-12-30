@@ -32,7 +32,10 @@ export async function GET(req: NextRequest) {
       AND is_active = true
       ${q ? sql`AND (code ILIKE ${toLikePattern(q)} OR name ILIKE ${toLikePattern(q)})` : sql``}
       ${category ? sql`AND category = ${category}` : sql``}
-    ORDER BY code
+    ORDER BY
+      -- 完全に一致するものを先頭にし、部分一致が多くても候補から選べるようにする
+      ${q ? sql`(lower(${q}) IN (lower(code), lower(name))) DESC,` : sql``}
+      code
     LIMIT ${limit} OFFSET ${offset}
   `;
 

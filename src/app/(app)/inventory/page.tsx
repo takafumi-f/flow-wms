@@ -1,44 +1,23 @@
 import Link from 'next/link';
 import { auth } from '@/lib/auth';
+import { parsePage, type SearchParams } from '@/lib/utils/list';
 import { hasRole } from '@/lib/utils/role';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { Pagination } from '@/components/ui/pagination';
 import { Table, Thead, Tbody, Tr, Th, Td } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = { title: '在庫管理' };
 
-async function getInventorySummary(warehouseId: string, tenantId: string) {
-  const { default: sql } = await import('@/lib/db');
-  return sql`
-    SELECT
-      i.id AS item_id,
-      i.code AS item_code,
-      i.name AS item_name,
-      i.unit,
-      i.reorder_point,
-      SUM(inv.quantity) AS total_qty,
-      SUM(inv.reserved_qty) AS reserved_qty,
-      SUM(inv.quantity - inv.reserved_qty) AS available_qty,
-      COUNT(DISTINCT inv.location_id) AS location_count
-    FROM inventory inv
-    JOIN items i ON i.id = inv.item_id
-    WHERE inv.warehouse_id = ${warehouseId}
-      AND i.tenant_id = ${tenantId}
-    GROUP BY i.id, i.code, i.name, i.unit, i.reorder_point
-    ORDER BY i.code
-    LIMIT 100
-  `;
-}
-
-export default async function InventoryPage() {
+export default async function InventoryPage({ searchParams }: { searchParams: SearchParams }) {
   const session = await auth();
   if (!session?.user?.warehouseId) return null;
 
-  const inventory = await getInventorySummary(
-    session.user.warehouseId as string,
-    session.user.tenantId,
+  const { listInventorySummary } = await import('@/lib/lists');
+  const { rows: inventory, total, paging } = await listInventorySummary(
+    session.user.warehouseId, parsePage((await searchParams).page),
   );
 
   return (
@@ -102,6 +81,7 @@ export default async function InventoryPage() {
             )}
           </Tbody>
         </Table>
+        <Pagination path="/inventory" paging={paging} total={total} />
       </Card>
     </div>
   );
