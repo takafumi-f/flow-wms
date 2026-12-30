@@ -1,5 +1,8 @@
 import { z } from 'zod';
 
+// z.uuid() は版の番号まで確認するため、デモデータの倉庫IDなどを受け付けない
+const Id = z.guid();
+
 // 実在する日付（YYYY-MM-DD）
 const DateString = z.string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -13,7 +16,7 @@ const DateString = z.string()
 // ============================================================
 
 export const ReceivingOrderLineSchema = z.object({
-  itemId: z.string().uuid(),
+  itemId: Id,
   orderedQty: z.number().int().positive(),
   lotNumber: z.string().max(100).nullable().optional(),
   expiryDate: DateString.nullable().optional(),
@@ -21,14 +24,14 @@ export const ReceivingOrderLineSchema = z.object({
 
 export const ReceivingOrderSchema = z.object({
   orderNumber: z.string().min(1).max(100),
-  supplierId: z.string().uuid().nullable().optional(),
+  supplierId: Id.nullable().optional(),
   expectedDate: DateString.nullable().optional(),
   note: z.string().max(1000).nullable().optional(),
   lines: z.array(ReceivingOrderLineSchema).min(1),
 });
 
 export const InspectSchema = z.object({
-  lineId: z.string().uuid(),
+  lineId: Id,
   scannedQty: z.number().int().positive(),
   locationCode: z.string().trim().min(1).max(50),
   lotNumber: z.string().trim().max(100).nullable().optional(),
@@ -40,13 +43,13 @@ export const InspectSchema = z.object({
 // ============================================================
 
 export const ShippingOrderLineSchema = z.object({
-  itemId: z.string().uuid(),
+  itemId: Id,
   orderedQty: z.number().int().positive(),
 });
 
 export const ShippingOrderSchema = z.object({
   orderNumber: z.string().min(1).max(100),
-  customerId: z.string().uuid().nullable().optional(),
+  customerId: Id.nullable().optional(),
   pickingMethod: z.enum(['single', 'batch', 'zone', 'wave']).default('single'),
   priority: z.number().int().min(1).max(10).default(5),
   requiredDate: DateString.nullable().optional(),
@@ -60,16 +63,16 @@ export const ShippingOrderSchema = z.object({
 });
 
 export const PickingSchema = z.object({
-  lineId: z.string().uuid(),
+  lineId: Id,
   pickedQty: z.number().int().positive(),
-  inventoryId: z.string().uuid(),
+  inventoryId: Id,
 });
 
 export const ShipSchema = z.object({
   shippingCarrier: z.enum(['yamato', 'sagawa', 'japanpost']).nullable().optional(),
   trackingNumber: z.string().max(100).nullable().optional(),
   lines: z.array(z.object({
-    lineId: z.string().uuid(),
+    lineId: Id,
     inspectedQty: z.number().int().nonnegative(),
   })).min(1),
 });
@@ -79,7 +82,7 @@ export const ShipSchema = z.object({
 // ============================================================
 
 export const InventoryMoveSchema = z.object({
-  inventoryId: z.string().uuid(),
+  inventoryId: Id,
   toLocationCode: z.string().trim().min(1).max(50),
   quantity: z.number().int().positive(),
   note: z.string().max(1000).nullable().optional(),
@@ -95,7 +98,7 @@ export const StocktakeSchema = z.object({
 });
 
 export const StocktakeCountSchema = z.object({
-  lineId: z.string().uuid(),
+  lineId: Id,
   countedQty: z.number().int().nonnegative().max(2_147_483_647),
 });
 
@@ -187,7 +190,7 @@ export const UserSchema = z.object({
   email: z.string().trim().max(255).email(),
   password: PasswordSchema,
   role: z.enum(['admin', 'manager', 'operator', 'viewer']),
-  warehouseId: z.string().uuid(),
+  warehouseId: Id,
 });
 
 export const UserUpdateSchema = UserSchema.omit({ email: true }).extend({

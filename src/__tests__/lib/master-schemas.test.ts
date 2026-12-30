@@ -45,4 +45,15 @@ describe('マスタのスキーマ', () => {
     expect(UserUpdateSchema.safeParse(user).success).toBe(true);
     expect(UserUpdateSchema.safeParse({ ...user, password: 'short' }).success).toBe(false);
   });
+
+  it('[U-MST-08] IDは、版の番号がなくても受け付け、形式が違えば受け付けない', () => {
+    const isValid = (warehouseId: string) => UserUpdateSchema.safeParse({
+      name: '山田', role: 'viewer', isActive: true, warehouseId,
+    }).success;
+    expect(isValid('7f3c1e2a-1b2c-4d3e-8f4a-0123456789ab')).toBe(true);
+    expect(isValid('00000000-0000-0000-0000-000000000010')).toBe(true);
+    for (const id of ['', 'abc', '7f3c1e2a1b2c4d3e8f4a0123456789ab', '7f3c1e2a-1b2c-4d3e-8f4a-0123456789ab ']) {
+      expect(isValid(id)).toBe(false);
+    }
+  });
 });
