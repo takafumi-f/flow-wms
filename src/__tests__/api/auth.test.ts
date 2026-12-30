@@ -85,6 +85,16 @@ it('[A-AUT-07] ログイン中に変えた権限・担当倉庫・名前は、�
   });
 });
 
+it('[A-AUT-09] 契約を停止した会社のユーザーは使えず、再開すれば元どおり使える', async () => {
+  const token = await config.callbacks.jwt({ token: {}, user });
+  await sql`UPDATE tenants SET is_active = false WHERE id = ${tenant.id}`;
+  expect(await authorize({ email: user.email, password })).toBeNull();
+  expect(await config.callbacks.jwt({ token: token! })).toBeNull();
+
+  await sql`UPDATE tenants SET is_active = true WHERE id = ${tenant.id}`;
+  expect(await authorize({ email: user.email, password })).toEqual(user);
+});
+
 // DBの部品を偽物に置き換えたままになるため、最後に実行する
 it('[A-AUT-08] DBに接続できない間も、ログイン状態を残す', async () => {
   muteErrorLog();

@@ -65,12 +65,12 @@ async function findActiveUser(id: string): Promise<SessionUser | null> {
     SELECT u.id, u.tenant_id, u.warehouse_id, u.name, u.email, u.role, t.is_platform_owner
     FROM users u
     JOIN tenants t ON t.id = u.tenant_id
-    WHERE u.id = ${id} AND u.is_active
+    WHERE u.id = ${id} AND u.is_active AND t.is_active
   `;
   return row ? toSessionUser(row) : null;
 }
 
-// リクエストごとに、ログイン中のユーザーが有効か、現在の権限は何かをDBで確認する。
+// リクエストごとに、ログイン中のユーザーと契約会社が有効か、現在の権限は何かをDBで確認する。
 // null を返すと Cookie が削除され、未ログインになる
 async function refreshToken(token: JWT): Promise<JWT | null> {
   try {
@@ -104,6 +104,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           JOIN tenants t ON t.id = u.tenant_id
           WHERE u.email = ${credentials.email as string}
             AND u.is_active
+            AND t.is_active
         `;
 
         if (!user) return null;
