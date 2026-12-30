@@ -1029,51 +1029,57 @@ Authorization: Bearer <JWT_TOKEN>
 
 - **メソッド:** POST
 - **パス:** `/api/inventory/move`
-- **説明:** 指定した在庫を別のロケーションへ移動する。
+- **説明:** 指定した在庫を別のロケーションへ移動する。ロット・シリアル番号・賞味期限・入荷日を引き継ぐ。
 - **認証:** 必要（operator 以上）
 - **リクエスト Body:**
 
 ```json
 {
-  "from_location_id": "loc_01ZONE_A_01",
-  "to_location_id": "loc_02ZONE_B_05",
-  "item_id": "item_01XYZ",
-  "lot_number": "LOT-2026-001",
+  "inventoryId": "5a0c9f0e-1c7b-4c0e-9a53-0d5f4f1f2a10",
+  "toLocationCode": "B-02-01-1",
   "quantity": 30,
-  "reason": "棚整理"
+  "note": "棚整理"
 }
 ```
 
+- **レスポンス（成功 200）:** `{ "success": true }`
+- **レスポンス（エラー）:**
+
+| ステータス | 条件 |
+|-----------|------|
+| 400 | 入力内容の形式誤り、移動元と移動先が同じ |
+| 403 | 権限がない |
+| 404 | 移動元の在庫がない |
+| 409 | 在庫が同時に更新された |
+| 422 | 有効在庫の不足、移動先の棚が存在しない・無効 |
+
+- **備考:** 在庫履歴に、移動元のマイナスと移動先のプラスの2件を記録する。
+
+---
+
+### API-049: 在庫明細の検索
+
+- **メソッド:** GET
+- **パス:** `/api/inventory/detail?q={検索語}`
+- **説明:** 棚単位の在庫を検索する。在庫移動画面（SC-041）で使用する。
+- **認証:** 必要（viewer 以上）
+- **検索条件:** 棚コード・バーコードは完全一致、商品コード・商品名は部分一致。有効在庫が1以上のものを、棚コード順に最大50件返す。
 - **レスポンス（成功 200）:**
 
 ```json
-{
-  "transaction_id": "txn_01III",
-  "type": "MOVE",
-  "item_id": "item_01XYZ",
-  "lot_number": "LOT-2026-001",
-  "quantity": 30,
-  "from_location": {
-    "id": "loc_01ZONE_A_01",
-    "code": "A-01-01"
-  },
-  "to_location": {
-    "id": "loc_02ZONE_B_05",
-    "code": "B-05-02"
-  },
-  "executed_at": "2026-06-24T14:00:00Z",
-  "operator": { "id": "usr_01HXYZ", "name": "山田 太郎" }
-}
-```
-
-- **レスポンス（エラー 422）:**
-
-```json
-{
-  "error": "移動元の在庫が不足しています",
-  "code": "INSUFFICIENT_STOCK",
-  "details": { "available": 20, "requested": 30 }
-}
+[
+  {
+    "id": "5a0c9f0e-1c7b-4c0e-9a53-0d5f4f1f2a10",
+    "itemCode": "ITM001",
+    "itemName": "商品A",
+    "unit": "個",
+    "locationCode": "A-01-01-1",
+    "lotNumber": "L001",
+    "serialNumber": null,
+    "expiryDate": "2027-01-31",
+    "availableQty": 100
+  }
+]
 ```
 
 ---
@@ -2120,5 +2126,6 @@ Authorization: Bearer <JWT_TOKEN>
 | API-046 | GET | `/api/reports/operations` | 作業実績レポート取得 | manager 以上 |
 | API-047 | GET | `/api/shipping/[id]/picking` | ピッキング候補の在庫一覧取得 | operator 以上 |
 | API-048 | POST | `/api/shipping/[id]/picking` | ピッキング実績登録 | operator 以上 |
+| API-049 | GET | `/api/inventory/detail` | 在庫明細の検索 | viewer 以上 |
 | WS-001 | WS | `ws://host/ws/dashboard` | ダッシュボードリアルタイム更新 | 全ロール |
 | WS-002 | WS | `ws://host/ws/picking/[taskId]` | ピッキング進捗リアルタイム更新 | operator 以上 |
