@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireSession, requireWarehouseRole, isSessionUser, apiError } from '@/lib/api-helpers';
+import { requireWarehouseRole, isSessionUser, apiError } from '@/lib/api-helpers';
 import { PickingSchema } from '@/lib/schemas';
 import { getTokyoDate } from '@/lib/utils/date';
 import sql from '@/lib/db';
@@ -11,7 +11,7 @@ export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const user = await requireSession();
+  const user = await requireWarehouseRole('operator');
   if (!isSessionUser(user)) return user;
 
   const { id: orderId } = await params;
@@ -24,7 +24,7 @@ export async function GET(
     JOIN shipping_orders so ON so.id = sol.shipping_order_id
     WHERE sol.id = ${lineId.data}
       AND sol.shipping_order_id = ${orderId}
-      AND so.warehouse_id = ${user.warehouseId!}
+      AND so.warehouse_id = ${user.warehouseId}
   `;
   if (!line) return apiError('出荷明細が見つかりません', 404);
 
@@ -40,7 +40,7 @@ export async function GET(
       COALESCE(inv.expiry_date < ${getTokyoDate()}::date, false) AS "isExpired"
     FROM inventory inv
     JOIN locations l ON l.id = inv.location_id
-    WHERE inv.warehouse_id = ${user.warehouseId!}
+    WHERE inv.warehouse_id = ${user.warehouseId}
       AND inv.item_id = ${line.item_id}
       AND inv.quantity > inv.reserved_qty
     ORDER BY "isExpired", inv.expiry_date ASC NULLS LAST, inv.received_at ASC, l.code ASC

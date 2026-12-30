@@ -89,7 +89,7 @@ describe('ピッキング候補', () => {
     expect((await getCandidates(order.id, second.lineIds[0])).status).toBe(404);
   });
 
-  it.failing('[A-PIC-15] 候補の取得は、オペレーター以上に限る', async () => {
+  it('[A-PIC-15] 候補の取得は、オペレーター以上に限る', async () => {
     loginAs(tenant.viewer);
     expect((await getCandidates()).status).toBe(403);
   });
