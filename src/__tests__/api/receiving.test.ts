@@ -83,10 +83,17 @@ describe('入荷予定の登録', () => {
     expect(await countOrders('receiving_orders', tenant)).toBe(0);
   });
 
-  it.failing('[A-RCV-15] 存在しない日付は受け付けない', async () => {
-    muteErrorLog();
-    const res = await call(create, { body: newOrder({ expectedDate: '2026-02-31' }) });
-    expect(res.status).toBe(400);
+  it('[A-RCV-15] 存在しない日付は受け付けない', async () => {
+    const invalid = [
+      newOrder({ expectedDate: '2026-02-31' }),
+      newOrder({ lines: [{ itemId, orderedQty: 1, expiryDate: '2026-02-31' }] }),
+    ];
+    for (const body of invalid) expect((await call(create, { body })).status).toBe(400);
+    expect(await countOrders('receiving_orders', tenant)).toBe(0);
+    for (const key of ['dateFrom', 'dateTo']) {
+      expect((await call(list, { query: { [key]: '2026-02-31' } })).status).toBe(400);
+    }
+    expect((await call(create, { body: newOrder({ expectedDate: '2028-02-29' }) })).status).toBe(201);
   });
 
   it('[A-RCV-16] 別の会社の商品・取引先は登録できない', async () => {

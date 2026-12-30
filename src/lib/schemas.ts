@@ -16,13 +16,13 @@ export const ReceivingOrderLineSchema = z.object({
   itemId: z.string().uuid(),
   orderedQty: z.number().int().positive(),
   lotNumber: z.string().max(100).nullable().optional(),
-  expiryDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  expiryDate: DateString.nullable().optional(),
 });
 
 export const ReceivingOrderSchema = z.object({
   orderNumber: z.string().min(1).max(100),
   supplierId: z.string().uuid().nullable().optional(),
-  expectedDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  expectedDate: DateString.nullable().optional(),
   note: z.string().max(1000).nullable().optional(),
   lines: z.array(ReceivingOrderLineSchema).min(1),
 });
@@ -49,7 +49,7 @@ export const ShippingOrderSchema = z.object({
   customerId: z.string().uuid().nullable().optional(),
   pickingMethod: z.enum(['single', 'batch', 'zone', 'wave']).default('single'),
   priority: z.number().int().min(1).max(10).default(5),
-  requiredDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  requiredDate: DateString.nullable().optional(),
   shippingCarrier: z.enum(['yamato', 'sagawa', 'japanpost']).nullable().optional(),
   shipToName: z.string().max(255).nullable().optional(),
   shipToPostal: z.string().max(10).nullable().optional(),
@@ -206,14 +206,14 @@ export const PaginationSchema = z.object({
 
 export const ReceivingQuerySchema = PaginationSchema.extend({
   status: z.enum(['pending', 'in_progress', 'completed', 'cancelled']).optional(),
-  dateFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  dateTo: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  dateFrom: DateString.optional(),
+  dateTo: DateString.optional(),
 });
 
 export const ShippingQuerySchema = PaginationSchema.extend({
   status: z.enum(['pending', 'picking', 'packed', 'shipped', 'cancelled']).optional(),
-  dateFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  dateTo: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  dateFrom: DateString.optional(),
+  dateTo: DateString.optional(),
 });
 
 export const InventoryQuerySchema = PaginationSchema.extend({

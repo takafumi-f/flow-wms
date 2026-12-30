@@ -76,10 +76,14 @@ describe('出荷指示の登録', () => {
     expect(await countOrders('shipping_orders', tenant)).toBe(0);
   });
 
-  it.failing('[A-SHP-12] 存在しない日付は受け付けない', async () => {
-    muteErrorLog();
+  it('[A-SHP-12] 存在しない日付は受け付けない', async () => {
     const res = await call(create, { body: newOrder({ requiredDate: '2026-02-31' }) });
     expect(res.status).toBe(400);
+    expect(await countOrders('shipping_orders', tenant)).toBe(0);
+    for (const key of ['dateFrom', 'dateTo']) {
+      expect((await call(list, { query: { [key]: '2026-02-31' } })).status).toBe(400);
+    }
+    expect((await call(create, { body: newOrder({ requiredDate: '2028-02-29' }) })).status).toBe(201);
   });
 
   it('[A-SHP-13] 別の会社の商品・取引先は登録できない', async () => {
