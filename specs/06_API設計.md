@@ -1660,6 +1660,35 @@ Authorization: Bearer <JWT_TOKEN>
 
 ---
 
+### API-054: 請求明細取得
+
+- **メソッド:** GET
+- **パス:** `/api/billing`
+- **説明:** ログインユーザーの担当倉庫について、月次の請求明細を集計する。集計ルールは SC-063 のとおり。
+- **認証:** 必要（manager 以上）
+- **リクエスト Query:** `year`・`month`（任意: 省略時は当月）、`format`（任意: `csv` を指定するとCSVを返す）
+- **レスポンス（成功 200）:**
+
+```json
+{
+  "year": 2026,
+  "month": 6,
+  "isPartial": false,
+  "storageLocationDays": 300,
+  "inboundLines": 40,
+  "outboundLines": 120,
+  "storageFee": 3000,
+  "inboundFee": 2000,
+  "outboundFee": 9600,
+  "total": 14600
+}
+```
+
+- **レスポンス（エラー）:** 400（年月の誤り、未来の月）、403（権限がない）
+- **備考:** CSVは UTF-8（BOM付き）で、項目・数量・単位・単価・金額の列を出力する。
+
+---
+
 ## WebSocket API
 
 ### WS-001: ダッシュボードリアルタイム更新
@@ -1825,5 +1854,6 @@ Authorization: Bearer <JWT_TOKEN>
 | API-051 | POST | `/api/stocktakes/[id]/count` | 棚卸カウントの記録 | operator 以上 |
 | API-052 | POST | `/api/stocktakes/[id]/complete` | 棚卸の確定 | manager 以上 |
 | API-053 | POST | `/api/stocktakes/[id]/cancel` | 棚卸の中止 | manager 以上 |
+| API-054 | GET | `/api/billing` | 請求明細取得・CSV出力 | manager 以上 |
 | WS-001 | WS | `ws://host/ws/dashboard` | ダッシュボードリアルタイム更新 | 全ロール |
 | WS-002 | WS | `ws://host/ws/picking/[taskId]` | ピッキング進捗リアルタイム更新 | operator 以上 |
