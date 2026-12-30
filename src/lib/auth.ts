@@ -1,7 +1,8 @@
 import NextAuth from 'next-auth';
 import Credentials from 'next-auth/providers/credentials';
 import bcrypt from 'bcryptjs';
-import type { UserRole } from '@/types';
+import type { JWT } from '@auth/core/jwt';
+import type { SessionUser, UserRole } from '@/types';
 
 // NextAuth v5 セッション型拡張
 declare module 'next-auth' {
@@ -36,6 +37,53 @@ declare module '@auth/core/jwt' {
   }
 }
 
+const IDLE_TIMEOUT_SECONDS = 60 * 60; // 無操作で再ログインを求めるまでの時間
+
+interface UserRow {
+  id: string;
+  tenant_id: string;
+  warehouse_id: string | null;
+  name: string;
+  email: string;
+  role: UserRole;
+  is_platform_owner: boolean;
+}
+
+const toSessionUser = (row: UserRow): SessionUser => ({
+  id: row.id,
+  tenantId: row.tenant_id,
+  warehouseId: row.warehouse_id,
+  name: row.name,
+  email: row.email,
+  role: row.role,
+  isPlatformOwner: row.is_platform_owner,
+});
+
+async function findActiveUser(id: string): Promise<SessionUser | null> {
+  const { default: sql } = await import('@/lib/db');
+  const [row] = await sql<UserRow[]>`
+    SELECT u.id, u.tenant_id, u.warehouse_id, u.name, u.email, u.role, t.is_platform_owner
+    FROM users u
+    JOIN tenants t ON t.id = u.tenant_id
+    WHERE u.id = ${id} AND u.is_active
+  `;
+  return row ? toSessionUser(row) : null;
+}
+
+// リクエストごとに、ログイン中のユーザーが有効か、現在の権限は何かをDBで確認する。
+// null を返すと Cookie が削除され、未ログインになる
+async function refreshToken(token: JWT): Promise<JWT | null> {
+  try {
+    const user = await findActiveUser(token.id);
+    return user && { ...token, ...user };
+  } catch (err) {
+    // DBの一時的な停止で全員がログアウトしないように、Cookie は残す。
+    // どの画面とAPIもDBを使うため、停止中に操作できるようにはならない
+    console.error('[auth] ユーザーの状態を確認できませんでした', err);
+    return token;
+  }
+}
+
 export const { handlers, signIn, signOut, auth } = NextAuth({
   providers: [
     Credentials({
@@ -49,52 +97,31 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         // DBは動的インポートでクライアントサイドでのエラーを回避
         const { default: sql } = await import('@/lib/db');
 
-        const [user] = await sql`
+        const [user] = await sql<(UserRow & { password_hash: string })[]>`
           SELECT u.id, u.tenant_id, u.warehouse_id, u.email,
                  u.password_hash, u.name, u.role, t.is_platform_owner
           FROM users u
           JOIN tenants t ON t.id = u.tenant_id
           WHERE u.email = ${credentials.email as string}
-            AND u.is_active = true
-          LIMIT 1
+            AND u.is_active
         `;
 
         if (!user) return null;
 
-        const isValid = await bcrypt.compare(
-          credentials.password as string,
-          user.password_hash as string,
-        );
+        const isValid = await bcrypt.compare(credentials.password as string, user.password_hash);
         if (!isValid) return null;
 
         // last_login_at を更新
-        await sql`
-          UPDATE users SET last_login_at = NOW() WHERE id = ${user.id as string}
-        `;
+        await sql`UPDATE users SET last_login_at = NOW() WHERE id = ${user.id}`;
 
-        return {
-          id: user.id as string,
-          tenantId: user.tenant_id as string,
-          warehouseId: user.warehouse_id as string | null,
-          name: user.name as string,
-          email: user.email as string,
-          role: user.role as UserRole,
-          isPlatformOwner: user.is_platform_owner as boolean,
-        };
+        return toSessionUser(user);
       },
     }),
   ],
-  session: { strategy: 'jwt' },
+  session: { strategy: 'jwt', maxAge: IDLE_TIMEOUT_SECONDS },
   callbacks: {
     async jwt({ token, user }) {
-      if (user) {
-        token.id = user.id;
-        token.tenantId = user.tenantId;
-        token.warehouseId = user.warehouseId;
-        token.role = user.role;
-        token.isPlatformOwner = user.isPlatformOwner;
-      }
-      return token;
+      return user ? { ...token, ...(user as SessionUser) } : refreshToken(token);
     },
     async session({ session, token }) {
       session.user.id = token.id;

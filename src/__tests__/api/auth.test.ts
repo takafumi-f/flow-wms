@@ -2,7 +2,9 @@ import bcrypt from 'bcryptjs';
 import NextAuth from 'next-auth';
 import type { SessionUser } from '@/types';
 import '../../lib/auth'; // `@/lib/auth` は偽物に置き換わるため、本物を相対パスで読み込む
-import { addUser, createTenant, find, type Tenant } from './helpers/data';
+import sql from '@/lib/db';
+import { addUser, addWarehouse, createTenant, find, type Tenant } from './helpers/data';
+import { muteErrorLog } from './helpers/request';
 
 // NextAuth に渡している設定を取り出し、このアプリで書いた処理だけを確認する
 jest.mock('next-auth', () => ({ __esModule: true, default: jest.fn(() => ({})) }));
@@ -13,7 +15,7 @@ jest.mock('next-auth/providers/credentials', () => ({
 interface AuthConfig {
   providers: [{ authorize(credentials: Record<string, string>): Promise<SessionUser | null> }];
   callbacks: {
-    jwt(args: { token: object; user?: SessionUser }): Promise<object>;
+    jwt(args: { token: object; user?: SessionUser }): Promise<object | null>;
     session(args: { session: { user: object }; token: object }): Promise<{ user: object }>;
   };
 }
@@ -59,7 +61,37 @@ it('[A-AUT-04] メールアドレスかパスワードが空なら拒否する',
 it('[A-AUT-05] 会社・倉庫・権限を、ログイン後の情報に引き継ぐ', async () => {
   const { name, email, ...rest } = user;
   const loggedIn = await config.callbacks.jwt({ token: {}, user });
-  const later = await config.callbacks.jwt({ token: loggedIn });
-  const session = await config.callbacks.session({ session: { user: { name, email } }, token: later });
+  const later = await config.callbacks.jwt({ token: loggedIn! });
+  const session = await config.callbacks.session({ session: { user: { name, email } }, token: later! });
   expect(session.user).toEqual({ name, email, ...rest });
+});
+
+it('[A-AUT-06] ログイン中に無効にしたユーザーは、次のアクセスで未ログインになる', async () => {
+  const token = await config.callbacks.jwt({ token: {}, user });
+  expect(await config.callbacks.jwt({ token: token! })).not.toBeNull();
+  await sql`UPDATE users SET is_active = false WHERE id = ${user.id}`;
+  expect(await config.callbacks.jwt({ token: token! })).toBeNull();
+});
+
+it('[A-AUT-07] ログイン中に変えた権限・担当倉庫・名前は、次のアクセスから反映される', async () => {
+  const token = await config.callbacks.jwt({ token: {}, user });
+  const warehouse = await addWarehouse(tenant.id);
+  await sql`
+    UPDATE users SET role = 'viewer', warehouse_id = ${warehouse.id}, name = '新しい名前'
+    WHERE id = ${user.id}
+  `;
+  expect(await config.callbacks.jwt({ token: token! })).toMatchObject({
+    id: user.id, role: 'viewer', warehouseId: warehouse.id, name: '新しい名前',
+  });
+});
+
+// DBの部品を偽物に置き換えたままになるため、最後に実行する
+it('[A-AUT-08] DBに接続できない間も、ログイン状態を残す', async () => {
+  muteErrorLog();
+  const token = await config.callbacks.jwt({ token: {}, user });
+  jest.resetModules();
+  jest.doMock('@/lib/db', () => ({
+    __esModule: true, default: () => Promise.reject(new Error('接続できません')),
+  }));
+  expect(await config.callbacks.jwt({ token: token! })).toEqual(token);
 });
