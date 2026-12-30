@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireSession, requireWarehouseRole, isSessionUser, apiError } from '@/lib/api-helpers';
+import {
+  requireSession, requireWarehouseRole, isSessionUser, apiError, BusinessError, toErrorResponse,
+} from '@/lib/api-helpers';
+import { returnPickedStock } from '@/lib/shipping';
+import { hasRole } from '@/lib/utils/role';
 import sql from '@/lib/db';
 
 export async function GET(
@@ -45,21 +49,51 @@ export async function PUT(
   const body = await req.json().catch(() => null);
   if (!body) return apiError('Invalid body', 400);
 
-  // 出荷済みへの変更は、ピッキングと検品を確認する POST /api/shipping/[id]/ship で行う
-  const allowedStatuses = ['pending', 'picking', 'packed', 'cancelled'];
-  if (body.status && !allowedStatuses.includes(body.status)) {
+  // ほかの状態への変更は、ピッキング（picking）と出荷確定（ship）のAPIだけで行う
+  if (body.status && body.status !== 'cancelled') {
     return apiError('Invalid status', 400);
   }
 
-  const [updated] = await sql`
-    UPDATE shipping_orders
-    SET status = COALESCE(${body.status ?? null}, status),
-        tracking_number = COALESCE(${body.trackingNumber ?? null}, tracking_number)
-    WHERE id = ${id}
-      AND warehouse_id = ${user.warehouseId}
-    RETURNING *
-  `;
+  try {
+    const updated = await sql.begin(async (tx) => {
+      // ピッキングは明細、出荷指示の順に行を押さえる。互いに待ち合わないように、同じ順にする
+      await tx`
+        SELECT 1 FROM shipping_order_lines sol
+        JOIN shipping_orders so ON so.id = sol.shipping_order_id
+        WHERE so.id = ${id} AND so.warehouse_id = ${user.warehouseId}
+        ORDER BY sol.id
+        FOR UPDATE OF sol
+      `;
+      // 確定の処理と同時に行われても、確定後の状態を変えないように行を押さえる
+      const [order] = await tx`
+        SELECT status FROM shipping_orders
+        WHERE id = ${id} AND warehouse_id = ${user.warehouseId}
+        FOR UPDATE
+      `;
+      if (!order) throw new BusinessError('出荷指示が見つかりません', 404);
+      if (body.status && ['shipped', 'cancelled'].includes(order.status)) {
+        throw new BusinessError('出荷済みまたはキャンセル済みの出荷指示は、状態を変更できません', 422);
+      }
+      if (body.status && order.status !== 'pending') {
+        if (!hasRole(user.role, 'manager')) {
+          throw new BusinessError('ピッキング開始後のキャンセルは、マネージャー以上だけができます', 403);
+        }
+        await returnPickedStock(tx, {
+          orderId: id, warehouseId: user.warehouseId, userId: user.id,
+        });
+      }
 
-  if (!updated) return apiError('Not found', 404);
-  return NextResponse.json(updated);
+      const [row] = await tx`
+        UPDATE shipping_orders
+        SET status = COALESCE(${body.status ?? null}, status),
+            tracking_number = COALESCE(${body.trackingNumber ?? null}, tracking_number)
+        WHERE id = ${id}
+        RETURNING *
+      `;
+      return row;
+    });
+    return NextResponse.json(updated);
+  } catch (err) {
+    return toErrorResponse(err, '[PUT /api/shipping/:id]');
+  }
 }

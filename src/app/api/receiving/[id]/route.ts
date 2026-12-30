@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireSession, requireWarehouseRole, isSessionUser, apiError } from '@/lib/api-helpers';
+import {
+  requireSession, requireWarehouseRole, isSessionUser, apiError, BusinessError, toErrorResponse,
+} from '@/lib/api-helpers';
 import sql from '@/lib/db';
 
 export async function GET(
@@ -45,21 +47,49 @@ export async function PUT(
   const body = await req.json().catch(() => null);
   if (!body) return apiError('Invalid body', 400);
 
-  // 入荷完了は在庫の登録を伴うため、検品（inspect）と入荷完了（complete）のAPIだけで行う
-  const allowedStatuses = ['pending', 'in_progress', 'cancelled'];
-  if (body.status && !allowedStatuses.includes(body.status)) {
+  // ほかの状態への変更は、検品（inspect）と入荷完了（complete）のAPIだけで行う
+  if (body.status && body.status !== 'cancelled') {
     return apiError('Invalid status', 400);
   }
 
-  const [updated] = await sql`
-    UPDATE receiving_orders
-    SET status = COALESCE(${body.status ?? null}, status),
-        note = COALESCE(${body.note ?? null}, note)
-    WHERE id = ${id}
-      AND warehouse_id = ${user.warehouseId}
-    RETURNING *
-  `;
+  try {
+    const updated = await sql.begin(async (tx) => {
+      // 確定の処理と同時に行われても、確定後の状態を変えないように行を押さえる
+      const [order] = await tx`
+        SELECT status FROM receiving_orders
+        WHERE id = ${id} AND warehouse_id = ${user.warehouseId}
+        FOR UPDATE
+      `;
+      if (!order) throw new BusinessError('入荷予定が見つかりません', 404);
+      if (['completed', 'cancelled'].includes(order.status)) {
+        throw new BusinessError('完了またはキャンセル済みの入荷予定は更新できません', 422);
+      }
 
-  if (!updated) return apiError('Not found', 404);
-  return NextResponse.json(updated);
+      // 検品した分は在庫に登録済みのため、キャンセルすると在庫と食い違う
+      if (body.status) {
+        const [inspected] = await tx`
+          SELECT 1 FROM receiving_order_lines
+          WHERE receiving_order_id = ${id} AND received_qty > 0
+          LIMIT 1
+        `;
+        if (inspected) {
+          throw new BusinessError(
+            '検品を始めた入荷予定はキャンセルできません。不足のまま入荷完了にしてください', 422,
+          );
+        }
+      }
+
+      const [row] = await tx`
+        UPDATE receiving_orders
+        SET status = COALESCE(${body.status ?? null}, status),
+            note = COALESCE(${body.note ?? null}, note)
+        WHERE id = ${id}
+        RETURNING *
+      `;
+      return row;
+    });
+    return NextResponse.json(updated);
+  } catch (err) {
+    return toErrorResponse(err, '[PUT /api/receiving/:id]');
+  }
 }

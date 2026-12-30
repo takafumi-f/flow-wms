@@ -89,6 +89,7 @@ export async function POST(
       // 選択された在庫を取得（明細と同じ商品の在庫に限る）
       const [inv] = await tx`
         SELECT id, location_id, lot_number, serial_number, quantity, reserved_qty, version,
+               to_char(expiry_date, 'YYYY-MM-DD') AS expiry_date, received_at,
                COALESCE(expiry_date < ${getTokyoDate()}::date, false) AS is_expired
         FROM inventory
         WHERE id = ${inventoryId}
@@ -125,14 +126,16 @@ export async function POST(
         WHERE id = ${lineId}
       `;
 
-      // 在庫履歴
+      // 在庫履歴。期限と入荷日は、出荷指示をキャンセルしたときに元の在庫へ戻すために残す
       await tx`
         INSERT INTO inventory_transactions (
           warehouse_id, item_id, location_id, transaction_type,
-          quantity, lot_number, serial_number, reference_type, reference_id, user_id
+          quantity, lot_number, serial_number, expiry_date, stock_received_at,
+          reference_type, reference_id, user_id
         ) VALUES (
           ${user.warehouseId}, ${line.item_id}, ${inv.location_id},
           'ship', ${-pickedQty}, ${inv.lot_number}, ${inv.serial_number},
+          ${inv.expiry_date}, ${inv.received_at},
           'shipping_order', ${orderId}, ${user.id}
         )
       `;
