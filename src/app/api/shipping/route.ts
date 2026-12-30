@@ -6,6 +6,7 @@ import {
 import { recordAudit } from '@/lib/audit';
 import { assertOrderReferences } from '@/lib/orders';
 import { ShippingOrderSchema, ShippingQuerySchema } from '@/lib/schemas';
+import { assertCanAddOrder } from '@/lib/tenants';
 import sql from '@/lib/db';
 
 export async function GET(req: NextRequest) {
@@ -55,6 +56,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const [order] = await sql.begin(async (tx) => {
+      await assertCanAddOrder(tx, user.tenantId);
       await assertOrderReferences(tx, user.tenantId, {
         itemIds: lines.map((l) => l.itemId), partnerId: customerId,
       });

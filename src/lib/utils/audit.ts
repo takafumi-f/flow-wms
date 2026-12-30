@@ -1,3 +1,5 @@
+import { PLAN_LABELS } from '@/lib/utils/tenant';
+
 type Values = Record<string, unknown>;
 
 export const AUDIT_ACTION_LABELS = {
@@ -27,6 +29,8 @@ export const AUDIT_TARGET_LABELS = {
   shipping_order: '出荷指示',
   inventory: '在庫',
   stocktake: '棚卸',
+  warehouse: '倉庫',
+  tenant: '契約会社',
 } as const;
 
 export type AuditAction = keyof typeof AUDIT_ACTION_LABELS;
@@ -46,12 +50,15 @@ const FIELD_LABELS: Record<string, string> = {
   shipping_carrier: '配送業者', tracking_number: '追跡番号',
   item: '商品', location: '棚', from_location: '移動元', to_location: '移動先', quantity: '数量',
   lot_number: 'ロット', expiry_date: '期限',
+  plan: 'プラン', max_orders_per_month: '受注数の上限(月)', max_users: 'ユーザー数の上限',
+  max_warehouses: '倉庫数の上限',
   target_date: '対象日', counted_qty: '実棚数', system_qty: '帳簿数', adjusted_lines: '差異の明細数',
 };
 
 const VALUE_LABELS: Record<string, Record<string, string>> = {
   role: { admin: '管理者', manager: 'マネージャー', operator: 'オペレーター', viewer: '閲覧者' },
   type: { supplier: '仕入先', customer: '出荷先', both: '仕入先・出荷先' },
+  plan: PLAN_LABELS,
   location_type: {
     picking: 'ピッキング', bulk: '保管', staging: '仮置き', receiving: '入荷', shipping: '出荷',
   },

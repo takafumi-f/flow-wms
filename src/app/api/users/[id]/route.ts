@@ -6,8 +6,8 @@ import {
 import { recordAudit } from '@/lib/audit';
 import { UserUpdateSchema } from '@/lib/schemas';
 import {
-  assertCanAddActiveUser, getActiveWarehouse, lockTenantForUserChange,
-} from '@/lib/users';
+  assertCanAddActiveUser, getActiveWarehouse, lockTenantForAdminChange,
+} from '@/lib/tenants';
 import { getChanges } from '@/lib/utils/audit';
 import sql from '@/lib/db';
 
@@ -27,7 +27,7 @@ export async function PUT(
   try {
     const passwordHash = d.password ? await bcrypt.hash(d.password, 10) : null;
     const updated = await sql.begin(async (tx) => {
-      const { maxUsers } = await lockTenantForUserChange(tx, user);
+      const { maxUsers } = await lockTenantForAdminChange(tx, user);
 
       const [current] = await tx`
         SELECT id, name, role, is_active, warehouse_id,

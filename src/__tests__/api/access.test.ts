@@ -24,6 +24,7 @@ const PUBLIC_APIS = ['POST /api/signup'];
 const APIS: Api[] = [
   api('PUT /api/account/password', 'viewer', false),
   api('GET /api/admin/clients', 'admin', false),
+  api('PUT /api/admin/clients/[id]', 'admin', false),
   api('GET /api/alerts', 'viewer', true),
   api('GET /api/billing', 'manager', true),
   api('GET /api/reports/daily', 'manager', true),
@@ -65,6 +66,8 @@ const APIS: Api[] = [
   api('POST /api/stocktakes/[id]/count', 'operator', true),
   api('POST /api/users', 'admin', false),
   api('PUT /api/users/[id]', 'admin', false),
+  api('POST /api/warehouses', 'admin', false),
+  api('PUT /api/warehouses/[id]', 'admin', false),
 ];
 
 const LOWER_ROLE: Partial<Record<UserRole, UserRole>> = {

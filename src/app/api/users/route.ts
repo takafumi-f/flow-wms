@@ -6,8 +6,8 @@ import {
 import { recordAudit } from '@/lib/audit';
 import { UserSchema } from '@/lib/schemas';
 import {
-  assertCanAddActiveUser, getActiveWarehouse, lockTenantForUserChange,
-} from '@/lib/users';
+  assertCanAddActiveUser, getActiveWarehouse, lockTenantForAdminChange,
+} from '@/lib/tenants';
 import { getRecordValues } from '@/lib/utils/audit';
 import sql from '@/lib/db';
 
@@ -24,7 +24,7 @@ export async function POST(req: NextRequest) {
   try {
     const passwordHash = await bcrypt.hash(d.password, 10);
     const created = await sql.begin(async (tx) => {
-      const { maxUsers } = await lockTenantForUserChange(tx, user);
+      const { maxUsers } = await lockTenantForAdminChange(tx, user);
       await assertCanAddActiveUser(tx, user.tenantId, maxUsers);
       const warehouse = await getActiveWarehouse(tx, user.tenantId, d.warehouseId);
 

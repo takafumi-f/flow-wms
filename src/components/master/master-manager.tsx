@@ -19,6 +19,7 @@ export interface MasterField {
   options?: { value: string; label: string }[];
   defaultValue?: string | boolean;
   hint?: string;
+  presets?: Record<string, Record<string, string>>; // 選んだ値に合わせて、ほかの欄に入れる値
 }
 
 export type MasterValues = Record<string, string | number | boolean | null>;
@@ -37,6 +38,8 @@ interface MasterManagerProps {
   headers: string[];
   rows: MasterRow[];
   fields: MasterField[];
+  note?: string;
+  canCreate?: boolean;
   search?: { placeholder: string; q: string; showInactive: boolean; limit: number };
 }
 
@@ -59,6 +62,8 @@ export function MasterManager({
   headers,
   rows,
   fields,
+  note,
+  canCreate = true,
   search,
 }: MasterManagerProps) {
   const router = useRouter();
@@ -152,7 +157,9 @@ export function MasterManager({
           id={id}
           label={label}
           value={value as string}
-          onChange={(e) => setValues({ ...values, [field.name]: e.target.value })}
+          onChange={(e) => setValues({
+            ...values, ...field.presets?.[e.target.value], [field.name]: e.target.value,
+          })}
           options={field.options ?? []}
           required={isRequired}
           error={fieldError}
@@ -184,8 +191,11 @@ export function MasterManager({
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-semibold text-gray-900">{title}</h1>
-        <Button size="sm" onClick={() => open('new')} disabled={isLoading}>＋ 新規登録</Button>
+        {canCreate && (
+          <Button size="sm" onClick={() => open('new')} disabled={isLoading}>＋ 新規登録</Button>
+        )}
       </div>
+      {note && <p className="text-sm text-gray-600">{note}</p>}
 
       {message && (
         <p role="status" className="text-sm text-green-700 bg-green-50 rounded-md px-3 py-2">{message}</p>

@@ -203,6 +203,42 @@ export const UserUpdateSchema = UserSchema.omit({ email: true }).extend({
 });
 
 // ============================================================
+// 倉庫
+// ============================================================
+
+export const WarehouseSchema = z.object({
+  code: Code(50),
+  name: z.string().trim().min(1).max(255),
+  address: OptionalText(500),
+  tel: OptionalText(20),
+});
+
+export const WarehouseUpdateSchema =
+  WarehouseSchema.omit({ code: true }).extend({ isActive: z.boolean() });
+
+// ============================================================
+// 契約会社
+// ============================================================
+
+const PLAN_LIMIT_MESSAGE = '1以上の整数を入力してください';
+const PlanLimit = z.number(PLAN_LIMIT_MESSAGE)
+  .int(PLAN_LIMIT_MESSAGE)
+  .min(1, PLAN_LIMIT_MESSAGE)
+  .max(10_000_000, '10,000,000以下にしてください');
+
+export const ClientUpdateSchema = z.discriminatedUnion('plan', [
+  z.object({
+    plan: z.enum(['free', 'starter', 'growth']),
+    maxOrdersPerMonth: PlanLimit,
+    maxUsers: PlanLimit,
+    maxWarehouses: PlanLimit,
+    isActive: z.boolean(),
+  }),
+  // 無制限のため、上限の値は受け取らない
+  z.object({ plan: z.literal('enterprise'), isActive: z.boolean() }),
+]);
+
+// ============================================================
 // アカウント
 // ============================================================
 

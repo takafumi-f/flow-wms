@@ -378,6 +378,7 @@ CREATE INDEX IF NOT EXISTS idx_transactions_created_at ON inventory_transactions
 CREATE INDEX IF NOT EXISTS idx_receiving_orders_warehouse_status ON receiving_orders(warehouse_id, status);
 CREATE INDEX IF NOT EXISTS idx_receiving_orders_expected_date ON receiving_orders(expected_date);
 CREATE INDEX IF NOT EXISTS idx_shipping_orders_warehouse_status ON shipping_orders(warehouse_id, status);
+CREATE INDEX IF NOT EXISTS idx_shipping_orders_warehouse_created ON shipping_orders(warehouse_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_shipping_orders_priority ON shipping_orders(priority DESC, required_date ASC);
 CREATE INDEX IF NOT EXISTS idx_ec_orders_tenant ON ec_orders(tenant_id, platform);
 CREATE INDEX IF NOT EXISTS idx_ec_orders_status ON ec_orders(status);
