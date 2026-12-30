@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireSession, isSessionUser, apiError } from '@/lib/api-helpers';
+import { getTokyoDate } from '@/lib/utils/date';
 import sql from '@/lib/db';
 
 export async function GET(_req: NextRequest) {
@@ -10,6 +11,8 @@ export async function GET(_req: NextRequest) {
 
   const warehouseId = user.warehouseId;
   const tenantId = user.tenantId;
+  // DBの時刻はUTCのため、日付の区切りは日本時間に変換して判定する
+  const today = getTokyoDate();
 
   // 並列でKPIデータを取得
   const [
@@ -28,14 +31,14 @@ export async function GET(_req: NextRequest) {
       SELECT COUNT(*) AS cnt FROM receiving_orders
       WHERE warehouse_id = ${warehouseId}
         AND status = 'completed'
-        AND received_at::date = CURRENT_DATE
+        AND (received_at AT TIME ZONE 'Asia/Tokyo')::date = ${today}::date
     `,
     // 今日の出荷件数
     sql`
       SELECT COUNT(*) AS cnt FROM shipping_orders
       WHERE warehouse_id = ${warehouseId}
         AND status = 'shipped'
-        AND shipped_at::date = CURRENT_DATE
+        AND (shipped_at AT TIME ZONE 'Asia/Tokyo')::date = ${today}::date
     `,
     // 入荷待ち件数
     sql`
@@ -71,12 +74,12 @@ export async function GET(_req: NextRequest) {
         to_char(d.date, 'YYYY-MM-DD') AS date,
         COUNT(so.id) AS count
       FROM generate_series(
-        CURRENT_DATE - INTERVAL '6 days',
-        CURRENT_DATE,
+        ${today}::date - INTERVAL '6 days',
+        ${today}::date,
         INTERVAL '1 day'
       ) AS d(date)
       LEFT JOIN shipping_orders so ON
-        so.shipped_at::date = d.date
+        (so.shipped_at AT TIME ZONE 'Asia/Tokyo')::date = d.date
         AND so.warehouse_id = ${warehouseId}
         AND so.status = 'shipped'
       GROUP BY d.date

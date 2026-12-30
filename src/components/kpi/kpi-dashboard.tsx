@@ -69,7 +69,7 @@ export function KpiDashboard() {
         <h1 className="text-xl font-semibold text-gray-900">ダッシュボード</h1>
         <div className="flex items-center gap-3 text-sm text-gray-500">
           {lastUpdatedAt && (
-            <span>最終更新: {lastUpdatedAt.toLocaleTimeString('ja-JP')}</span>
+            <span>最終更新: {lastUpdatedAt.toLocaleTimeString('ja-JP', { timeZone: 'Asia/Tokyo' })}</span>
           )}
           <button
             onClick={refresh}
