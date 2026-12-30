@@ -4,6 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch: # Actions の画面から手動で実行できるようにする
 
 permissions:
   contents: read
@@ -16,11 +17,11 @@ concurrency:
 jobs:
   check:
     name: コードの確認と部品のテスト
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -36,11 +37,11 @@ jobs:
 
   api:
     name: APIのテスト
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -50,15 +51,15 @@ jobs:
 
   build:
     name: 本番用のビルド
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
       # ビルドではDBに接続しない。未設定だと止まるため、仮の値を入れる
       DATABASE_URL: postgres://ci:ci@localhost:5432/ci
       AUTH_SECRET: ci-only-not-a-real-secret
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
