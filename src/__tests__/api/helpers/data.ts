@@ -29,7 +29,10 @@ export async function createTenant(overrides: Row = {}): Promise<Tenant> {
     name: 'テスト会社', plan: 'starter', max_users: 10, ...overrides,
   });
   const warehouse = await addWarehouse(tenant.id);
-  const user = (role: UserRole) => addUser(tenant.id, warehouse.id, { role });
+  const user = async (role: UserRole) => ({
+    ...await addUser(tenant.id, warehouse.id, { role }),
+    isPlatformOwner: tenant.is_platform_owner as boolean,
+  });
   return {
     id: tenant.id,
     warehouseId: warehouse.id,
@@ -57,6 +60,7 @@ export async function addUser(
   });
   return {
     id: row.id, tenantId, warehouseId, name: row.name, email: row.email, role: row.role,
+    isPlatformOwner: false,
   };
 }
 

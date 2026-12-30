@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS tenants (
   max_users INTEGER NOT NULL DEFAULT 2,
   max_warehouses INTEGER NOT NULL DEFAULT 1,
   is_active BOOLEAN NOT NULL DEFAULT true,
+  is_platform_owner BOOLEAN NOT NULL DEFAULT false, -- FLOW WMS の運営会社
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

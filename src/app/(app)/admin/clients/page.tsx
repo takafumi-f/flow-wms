@@ -4,6 +4,7 @@ import { Card } from '@/components/ui/card';
 import { Table, Thead, Tbody, Tr, Th, Td } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { getTokyoDate } from '@/lib/utils/date';
+import { isPlatformAdmin } from '@/lib/utils/role';
 import { getPlanLimits, calcUsagePercent } from '@/lib/utils/tenant';
 import type { Plan } from '@/types';
 import type { Metadata } from 'next';
@@ -43,7 +44,7 @@ const planLabels: Record<Plan, string> = {
 export default async function ClientsPage() {
   const session = await auth();
   if (!session?.user) redirect('/login');
-  if (session.user.role !== 'admin') redirect('/');
+  if (!isPlatformAdmin(session.user)) redirect('/');
 
   const clients = await getClients();
 

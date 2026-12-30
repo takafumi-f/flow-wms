@@ -72,7 +72,8 @@ async function callApi({ name }: Api, user: SessionUser | null) {
 
 let tenant: Tenant;
 beforeAll(async () => {
-  tenant = await createTenant();
+  // クライアント管理のAPIも確認の対象にするため、運営会社として作る
+  tenant = await createTenant({ is_platform_owner: true });
 });
 
 it.each(titled(APIS))('[A-ACL-01] ログインしていなければ拒否する: %s', async (_name, target) => {

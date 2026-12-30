@@ -298,6 +298,7 @@ export interface SessionUser {
   name: string;
   email: string;
   role: UserRole;
+  isPlatformOwner: boolean; // FLOW WMS の運営会社のユーザーか
 }
 
 // ============================================================

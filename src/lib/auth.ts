@@ -10,6 +10,7 @@ declare module 'next-auth' {
     tenantId: string;
     warehouseId: string | null;
     role: UserRole;
+    isPlatformOwner: boolean;
   }
   interface Session {
     user: {
@@ -19,6 +20,7 @@ declare module 'next-auth' {
       name: string;
       email: string;
       role: UserRole;
+      isPlatformOwner: boolean;
     };
   }
 }
@@ -30,6 +32,7 @@ declare module '@auth/core/jwt' {
     tenantId: string;
     warehouseId: string | null;
     role: UserRole;
+    isPlatformOwner: boolean;
   }
 }
 
@@ -48,8 +51,9 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
 
         const [user] = await sql`
           SELECT u.id, u.tenant_id, u.warehouse_id, u.email,
-                 u.password_hash, u.name, u.role, u.is_active
+                 u.password_hash, u.name, u.role, t.is_platform_owner
           FROM users u
+          JOIN tenants t ON t.id = u.tenant_id
           WHERE u.email = ${credentials.email as string}
             AND u.is_active = true
           LIMIT 1
@@ -75,6 +79,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           name: user.name as string,
           email: user.email as string,
           role: user.role as UserRole,
+          isPlatformOwner: user.is_platform_owner as boolean,
         };
       },
     }),
@@ -87,6 +92,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         token.tenantId = user.tenantId;
         token.warehouseId = user.warehouseId;
         token.role = user.role;
+        token.isPlatformOwner = user.isPlatformOwner;
       }
       return token;
     },
@@ -95,6 +101,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       session.user.tenantId = token.tenantId;
       session.user.warehouseId = token.warehouseId;
       session.user.role = token.role;
+      session.user.isPlatformOwner = token.isPlatformOwner;
       return session;
     },
   },

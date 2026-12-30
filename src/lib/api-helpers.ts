@@ -1,6 +1,6 @@
 import { auth } from '@/lib/auth';
 import { NextResponse } from 'next/server';
-import { hasRole } from '@/lib/utils/role';
+import { hasRole, isPlatformAdmin } from '@/lib/utils/role';
 import type { SessionUser, UserRole } from '@/types';
 
 export type WarehouseUser = SessionUser & { warehouseId: string };
@@ -18,6 +18,14 @@ export async function requireRole(minRole: UserRole): Promise<SessionUser | Next
   const user = await requireSession();
   if (!isSessionUser(user)) return user;
   if (!hasRole(user.role, minRole)) return apiError('この操作を行う権限がありません', 403);
+  return user;
+}
+
+// 契約会社の情報を扱うAPI用。運営会社の管理者に限る
+export async function requirePlatformAdmin(): Promise<SessionUser | NextResponse> {
+  const user = await requireSession();
+  if (!isSessionUser(user)) return user;
+  if (!isPlatformAdmin(user)) return apiError('この操作を行う権限がありません', 403);
   return user;
 }
 
