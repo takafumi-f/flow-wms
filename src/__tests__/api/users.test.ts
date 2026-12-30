@@ -150,4 +150,14 @@ describe('ユーザーの更新', () => {
     }
     expect((await find('users', tenant.viewer.id)).name).toBe(tenant.viewer.name);
   });
+
+  it('[A-USR-13] パスワードを再設定すると、ログイン失敗のロックを解除する', async () => {
+    const { id } = await addUser(tenant.id, tenant.warehouseId, {
+      failed_login_count: 5, locked_until: new Date(Date.now() + 60_000),
+    });
+    await save(id);
+    expect((await find('users', id)).locked_until).not.toBeNull();
+    await save(id, { password: PASSWORD });
+    expect(await find('users', id)).toMatchObject({ failed_login_count: 0, locked_until: null });
+  });
 });

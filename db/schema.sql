@@ -52,6 +52,8 @@ CREATE TABLE IF NOT EXISTS users (
   role VARCHAR(50) NOT NULL DEFAULT 'operator', -- admin/manager/operator/viewer
   is_active BOOLEAN NOT NULL DEFAULT true,
   last_login_at TIMESTAMPTZ,
+  failed_login_count INTEGER NOT NULL DEFAULT 0, -- 続けてログインに失敗した回数
+  locked_until TIMESTAMPTZ, -- この日時まではログインできない
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

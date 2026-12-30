@@ -95,6 +95,51 @@ it('[A-AUT-09] 契約を停止した会社のユーザーは使えず、再開�
   expect(await authorize({ email: user.email, password })).toEqual(user);
 });
 
+describe('ログイン失敗のロック', () => {
+  const login = (value = password) => authorize({ email: user.email, password: value });
+  const fail = async (times: number) => {
+    for (let i = 0; i < times; i++) expect(await login('wrong-1!')).toBeNull();
+  };
+
+  it('[A-AUT-10] 5回続けて失敗すると、正しいパスワードでも30分間ログインできない', async () => {
+    await fail(5);
+    expect(await login()).toBeNull();
+    const [{ minutes }] = await sql`
+      SELECT EXTRACT(EPOCH FROM locked_until - NOW()) / 60 AS minutes FROM users WHERE id = ${user.id}
+    `;
+    expect(Number(minutes)).toBeGreaterThan(29);
+    expect(Number(minutes)).toBeLessThanOrEqual(30);
+  });
+
+  it('[A-AUT-11] 4回の失敗ではロックせず、成功すると回数を0に戻す', async () => {
+    await fail(4);
+    expect(await login()).toEqual(user);
+    await fail(4);
+    expect(await login()).toEqual(user);
+  });
+
+  it('[A-AUT-12] ロックの期限が過ぎれば、また5回まで試せる', async () => {
+    await fail(5);
+    await sql`UPDATE users SET locked_until = NOW() - interval '1 second' WHERE id = ${user.id}`;
+    await fail(4);
+    expect(await login()).toEqual(user);
+  });
+
+  it('[A-AUT-13] 同時に何度試しても、パスワードを確かめるのは5回まで', async () => {
+    const compare = jest.spyOn(bcrypt, 'compare');
+    await Promise.all(Array.from({ length: 20 }, () => login('wrong-1!')));
+    expect(compare).toHaveBeenCalledTimes(5);
+  });
+
+  it('[A-AUT-14] ほかのユーザーの失敗では、ロックされない', async () => {
+    const other = await addUser(tenant.id, tenant.warehouseId, {
+      password_hash: await bcrypt.hash(password, 4),
+    });
+    await fail(5);
+    expect(await authorize({ email: other.email, password })).toEqual(other);
+  });
+});
+
 // DBの部品を偽物に置き換えたままになるため、最後に実行する
 it('[A-AUT-08] DBに接続できない間も、ログイン状態を残す', async () => {
   muteErrorLog();

@@ -26,7 +26,9 @@ export default function LoginPage() {
     setIsLoading(false);
 
     if (result?.error) {
-      setError('メールアドレスまたはパスワードが正しくありません');
+      setError(
+        'メールアドレスまたはパスワードが正しくありません。5回続けて間違えると、30分間ログインできなくなります',
+      );
       return;
     }
 

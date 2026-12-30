@@ -96,6 +96,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
 
         // DBは動的インポートでクライアントサイドでのエラーを回避
         const { default: sql } = await import('@/lib/db');
+        const { startLoginAttempt, clearLoginFailures } = await import('@/lib/login-attempts');
 
         const [user] = await sql<(UserRow & { password_hash: string })[]>`
           SELECT u.id, u.tenant_id, u.warehouse_id, u.email,
@@ -108,11 +109,12 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         `;
 
         if (!user) return null;
+        if (!(await startLoginAttempt(user.id))) return null;
 
         const isValid = await bcrypt.compare(credentials.password as string, user.password_hash);
         if (!isValid) return null;
 
-        // last_login_at を更新
+        await clearLoginFailures(user.id);
         await sql`UPDATE users SET last_login_at = NOW() WHERE id = ${user.id}`;
 
         return toSessionUser(user);
