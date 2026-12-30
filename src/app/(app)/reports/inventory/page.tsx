@@ -1,8 +1,8 @@
-import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { auth } from '@/lib/auth';
 import { InventoryReportQuerySchema } from '@/lib/schemas';
 import { getTokyoDate } from '@/lib/utils/date';
+import { getPaging } from '@/lib/utils/list';
 import { hasRole } from '@/lib/utils/role';
 import { INVENTORY_PAGE_SIZE, type InventoryReport } from '@/lib/utils/reports';
 import {
@@ -11,6 +11,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { Pagination } from '@/components/ui/pagination';
 import { Table, Thead, Tbody, Tr, Th, Td } from '@/components/ui/table';
 import type { Metadata } from 'next';
 
@@ -54,9 +55,8 @@ async function InventoryReportView({
 }) {
   const { getInventoryReport } = await import('@/lib/reports');
   const { summary, items } = await getInventoryReport(warehouseId, date);
-  const offset = (page - 1) * INVENTORY_PAGE_SIZE;
-  const visible = items.slice(offset, offset + INVENTORY_PAGE_SIZE);
-  const last = offset + visible.length;
+  const paging = getPaging(page, items.length, INVENTORY_PAGE_SIZE);
+  const visible = items.slice(paging.offset, paging.last);
 
   return (
     <>
@@ -103,15 +103,7 @@ async function InventoryReportView({
             ))}
           </Tbody>
         </Table>
-        {visible.length > 0 && (
-          <div className="flex items-center justify-between px-4 py-3 text-sm text-gray-600">
-            <span>{offset + 1}〜{last}件 / 全{items.length.toLocaleString('ja-JP')}件</span>
-            <div className="flex gap-4">
-              {page > 1 && <PageLink date={date} page={page - 1}>前へ</PageLink>}
-              {last < items.length && <PageLink date={date} page={page + 1}>次へ</PageLink>}
-            </div>
-          </div>
-        )}
+        <Pagination path="/reports/inventory" params={{ date }} paging={paging} total={items.length} />
       </Card>
     </>
   );
@@ -139,13 +131,5 @@ function SummaryCards({ summary }: { summary: InventoryReport['summary'] }) {
         </Card>
       ))}
     </div>
-  );
-}
-
-function PageLink({ date, page, children }: { date: string; page: number; children: string }) {
-  return (
-    <Link href={`/reports/inventory?date=${date}&page=${page}`} className="text-blue-600 hover:underline">
-      {children}
-    </Link>
   );
 }

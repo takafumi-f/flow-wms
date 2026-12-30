@@ -1,26 +1,19 @@
 import Link from 'next/link';
 import { auth } from '@/lib/auth';
+import {
+  getNextShippingSort, parsePage, parseShippingSort,
+  type SearchParams, type ShippingSort, type ShippingSortKey,
+} from '@/lib/utils/list';
 import { hasRole } from '@/lib/utils/role';
 import { OrderLimitNotice } from '@/components/shipping/order-limit-notice';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { Pagination } from '@/components/ui/pagination';
 import { Table, Thead, Tbody, Tr, Th, Td } from '@/components/ui/table';
 import { ShippingStatusBadge, Badge } from '@/components/ui/badge';
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = { title: '出荷管理' };
-
-async function getShippingOrders(warehouseId: string) {
-  const { default: sql } = await import('@/lib/db');
-  return sql`
-    SELECT so.*, p.name AS customer_name
-    FROM shipping_orders so
-    LEFT JOIN partners p ON p.id = so.customer_id
-    WHERE so.warehouse_id = ${warehouseId}
-    ORDER BY so.priority DESC, so.required_date ASC, so.created_at DESC
-    LIMIT 50
-  `;
-}
 
 function PriorityBadge({ priority }: { priority: number }) {
   if (priority >= 8) return <Badge variant="danger">緊急</Badge>;
@@ -28,11 +21,40 @@ function PriorityBadge({ priority }: { priority: number }) {
   return <Badge variant="default">通常</Badge>;
 }
 
-export default async function ShippingPage() {
+function SortableTh({
+  sortKey, current, children,
+}: {
+  sortKey: ShippingSortKey;
+  current: ShippingSort;
+  children: string;
+}) {
+  const isActive = current.sort === sortKey;
+  const isAscending = current.order === 'asc';
+  const ariaSort = isAscending ? 'ascending' : 'descending';
+  const mark = isAscending ? '▲' : '▼';
+  return (
+    <Th aria-sort={isActive ? ariaSort : 'none'}>
+      <Link
+        href={`/shipping?${new URLSearchParams({ ...getNextShippingSort(current, sortKey) })}`}
+        className={`inline-flex items-center gap-1 whitespace-nowrap hover:text-blue-600 ${isActive ? 'text-blue-600' : ''}`}
+      >
+        {children}
+        <span aria-hidden="true">{isActive ? mark : '↕'}</span>
+      </Link>
+    </Th>
+  );
+}
+
+export default async function ShippingPage({ searchParams }: { searchParams: SearchParams }) {
   const session = await auth();
   if (!session?.user?.warehouseId) return null;
 
-  const orders = await getShippingOrders(session.user.warehouseId as string);
+  const params = await searchParams;
+  const sort = parseShippingSort(params);
+  const { listShippingOrders } = await import('@/lib/lists');
+  const { rows: orders, total, paging } = await listShippingOrders(
+    session.user.warehouseId, sort, parsePage(params.page),
+  );
   const canOperate = hasRole(session.user.role, 'operator');
 
   return (
@@ -54,8 +76,8 @@ export default async function ShippingPage() {
             <Tr>
               <Th>出荷番号</Th>
               <Th>顧客</Th>
-              <Th>優先度</Th>
-              <Th>出荷期日</Th>
+              <SortableTh sortKey="priority" current={sort}>優先度</SortableTh>
+              <SortableTh sortKey="requiredDate" current={sort}>出荷期日</SortableTh>
               <Th>ステータス</Th>
               <Th>配送業者</Th>
               <Th></Th>
@@ -100,6 +122,7 @@ export default async function ShippingPage() {
             )}
           </Tbody>
         </Table>
+        <Pagination path="/shipping" params={{ ...sort }} paging={paging} total={total} />
       </Card>
     </div>
   );

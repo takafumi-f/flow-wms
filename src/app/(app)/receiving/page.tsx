@@ -2,33 +2,26 @@ import Link from 'next/link';
 import { auth } from '@/lib/auth';
 import { RECEIVING_COLUMNS } from '@/lib/utils/csv-import';
 import { formatTokyoDate } from '@/lib/utils/date';
+import { parsePage, type SearchParams } from '@/lib/utils/list';
 import { hasRole } from '@/lib/utils/role';
 import { Card } from '@/components/ui/card';
 import { CsvImport } from '@/components/ui/csv-import';
 import { Button } from '@/components/ui/button';
+import { Pagination } from '@/components/ui/pagination';
 import { Table, Thead, Tbody, Tr, Th, Td } from '@/components/ui/table';
 import { ReceivingStatusBadge } from '@/components/ui/badge';
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = { title: '入荷管理' };
 
-async function getReceivingOrders(warehouseId: string) {
-  const { default: sql } = await import('@/lib/db');
-  return sql`
-    SELECT ro.*, p.name AS supplier_name
-    FROM receiving_orders ro
-    LEFT JOIN partners p ON p.id = ro.supplier_id
-    WHERE ro.warehouse_id = ${warehouseId}
-    ORDER BY ro.created_at DESC
-    LIMIT 50
-  `;
-}
-
-export default async function ReceivingPage() {
+export default async function ReceivingPage({ searchParams }: { searchParams: SearchParams }) {
   const session = await auth();
   if (!session?.user?.warehouseId) return null;
 
-  const orders = await getReceivingOrders(session.user.warehouseId as string);
+  const { listReceivingOrders } = await import('@/lib/lists');
+  const { rows: orders, total, paging } = await listReceivingOrders(
+    session.user.warehouseId, parsePage((await searchParams).page),
+  );
   const canOperate = hasRole(session.user.role, 'operator');
 
   return (
@@ -100,6 +93,7 @@ export default async function ReceivingPage() {
             )}
           </Tbody>
         </Table>
+        <Pagination path="/receiving" paging={paging} total={total} />
       </Card>
     </div>
   );

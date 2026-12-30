@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { auth } from '@/lib/auth';
 import { AuditLogQuerySchema, type AuditLogQuery } from '@/lib/schemas';
@@ -6,9 +5,11 @@ import {
   AUDIT_ACTION_LABELS, AUDIT_TARGET_LABELS, formatAuditDetails,
 } from '@/lib/utils/audit';
 import { formatTokyoDateTime, getTokyoDate, getTokyoDateDaysAgo } from '@/lib/utils/date';
+import { getPaging } from '@/lib/utils/list';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input, Select } from '@/components/ui/input';
+import { Pagination } from '@/components/ui/pagination';
 import { Table, Thead, Tbody, Tr, Th, Td } from '@/components/ui/table';
 import type { Metadata } from 'next';
 
@@ -82,11 +83,15 @@ export default async function AuditLogsPage({
   );
 }
 
+const toParams = (query: AuditLogQuery): Record<string, string> => Object.fromEntries(
+  Object.entries(query)
+    .filter(([, value]) => value !== undefined)
+    .map(([key, value]) => [key, String(value)]),
+);
+
 async function AuditLogTable({ tenantId, query }: { tenantId: string; query: AuditLogQuery }) {
   const { AUDIT_PAGE_SIZE, searchAuditLogs } = await import('@/lib/audit');
   const { logs, total } = await searchAuditLogs(tenantId, query);
-  const first = (query.page - 1) * AUDIT_PAGE_SIZE + 1;
-  const last = first + logs.length - 1;
 
   return (
     <Card>
@@ -128,13 +133,12 @@ async function AuditLogTable({ tenantId, query }: { tenantId: string; query: Aud
         </Tbody>
       </Table>
       {logs.length > 0 && (
-        <div className="flex items-center justify-between px-4 py-3 text-sm text-gray-600">
-          <span>{first}〜{last}件 / 全{total.toLocaleString('ja-JP')}件</span>
-          <div className="flex gap-4">
-            {query.page > 1 && <PageLink query={query} page={query.page - 1}>前へ</PageLink>}
-            {last < total && <PageLink query={query} page={query.page + 1}>次へ</PageLink>}
-          </div>
-        </div>
+        <Pagination
+          path="/audit-logs"
+          params={toParams(query)}
+          paging={getPaging(query.page, total, AUDIT_PAGE_SIZE)}
+          total={total}
+        />
       )}
     </Card>
   );
@@ -146,22 +150,5 @@ function AuditDetails({ details }: { details: string[] }) {
     <ul className="space-y-0.5">
       {details.map((detail) => <li key={detail} className="break-all">{detail}</li>)}
     </ul>
-  );
-}
-
-function PageLink({
-  query, page, children,
-}: {
-  query: AuditLogQuery;
-  page: number;
-  children: string;
-}) {
-  const params = Object.entries({ ...query, page })
-    .filter(([, value]) => value !== undefined)
-    .map(([key, value]) => [key, String(value)]);
-  return (
-    <Link href={`/audit-logs?${new URLSearchParams(params)}`} className="text-blue-600 hover:underline">
-      {children}
-    </Link>
   );
 }
