@@ -4,7 +4,7 @@ import {
   addItem, addLocation, addShipping, addStock, createTenant, find, getHistory, getQuantities,
   type Tenant,
 } from './helpers/data';
-import { call, callAtOnce, freezeTime, muteErrorLog } from './helpers/request';
+import { call, callAtOnce, freezeTime } from './helpers/request';
 
 let tenant: Tenant;
 let other: Tenant;
@@ -89,7 +89,7 @@ describe('ピッキング候補', () => {
     expect((await getCandidates(order.id, second.lineIds[0])).status).toBe(404);
   });
 
-  it.failing('[A-PIC-15] 候補の取得は、オペレーター以上に限る', async () => {
+  it('[A-PIC-15] 候補の取得は、オペレーター以上に限る', async () => {
     loginAs(tenant.viewer);
     expect((await getCandidates()).status).toBe(403);
   });
@@ -199,8 +199,7 @@ describe('ピッキングの登録', () => {
     expect((await find('shipping_order_lines', order.lineIds[0])).picked_qty).toBe(10);
   });
 
-  it.failing('[A-PIC-16] 形式の違う出荷指示のIDは、見つからないものとして扱う', async () => {
-    muteErrorLog();
+  it('[A-PIC-16] 形式の違う出荷指示のIDは、見つからないものとして扱う', async () => {
     const stock = await addStock(tenant, itemId, 10);
     expect((await pickFrom(stock.id, 1, { ...order, id: 'abc' })).status).toBe(404);
     expect((await getCandidates('abc')).status).toBe(404);

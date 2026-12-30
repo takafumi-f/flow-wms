@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { auth } from '@/lib/auth';
 import { formatTokyoDateTime } from '@/lib/utils/date';
 import { hasRole } from '@/lib/utils/role';
+import { isUuid } from '@/lib/utils/uuid';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Table, Thead, Tbody, Tr, Th, Td } from '@/components/ui/table';
@@ -46,6 +47,7 @@ interface ShippingLineRow {
 }
 
 async function getOrder(id: string, warehouseId: string) {
+  if (!isUuid(id)) return null;
   const { default: sql } = await import('@/lib/db');
   const [order] = await sql<ShippingOrderRow[]>`
     SELECT so.*, p.name AS customer_name

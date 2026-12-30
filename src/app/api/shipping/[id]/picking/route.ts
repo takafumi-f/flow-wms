@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireSession, requireWarehouseRole, isSessionUser, apiError } from '@/lib/api-helpers';
+import { requireWarehouseRole, isSessionUser, apiError } from '@/lib/api-helpers';
 import { PickingSchema } from '@/lib/schemas';
 import { getTokyoDate } from '@/lib/utils/date';
+import { isUuid } from '@/lib/utils/uuid';
 import sql from '@/lib/db';
 import type { PickingCandidate } from '@/types';
 
@@ -11,12 +12,13 @@ export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const user = await requireSession();
+  const user = await requireWarehouseRole('operator');
   if (!isSessionUser(user)) return user;
 
   const { id: orderId } = await params;
   const lineId = PickingSchema.shape.lineId.safeParse(req.nextUrl.searchParams.get('lineId'));
   if (!lineId.success) return apiError('明細の指定に誤りがあります', 400);
+  if (!isUuid(orderId)) return apiError('出荷明細が見つかりません', 404);
 
   const [line] = await sql`
     SELECT sol.item_id
@@ -24,7 +26,7 @@ export async function GET(
     JOIN shipping_orders so ON so.id = sol.shipping_order_id
     WHERE sol.id = ${lineId.data}
       AND sol.shipping_order_id = ${orderId}
-      AND so.warehouse_id = ${user.warehouseId!}
+      AND so.warehouse_id = ${user.warehouseId}
   `;
   if (!line) return apiError('出荷明細が見つかりません', 404);
 
@@ -40,7 +42,7 @@ export async function GET(
       COALESCE(inv.expiry_date < ${getTokyoDate()}::date, false) AS "isExpired"
     FROM inventory inv
     JOIN locations l ON l.id = inv.location_id
-    WHERE inv.warehouse_id = ${user.warehouseId!}
+    WHERE inv.warehouse_id = ${user.warehouseId}
       AND inv.item_id = ${line.item_id}
       AND inv.quantity > inv.reserved_qty
     ORDER BY "isExpired", inv.expiry_date ASC NULLS LAST, inv.received_at ASC, l.code ASC
@@ -60,6 +62,7 @@ export async function POST(
   const body = await req.json().catch(() => null);
   const parsed = PickingSchema.safeParse(body);
   if (!parsed.success) return apiError('入力内容に誤りがあります', 400, parsed.error.flatten());
+  if (!isUuid(orderId)) return apiError('出荷明細が見つかりません', 404);
 
   const { lineId, pickedQty, inventoryId } = parsed.data;
 

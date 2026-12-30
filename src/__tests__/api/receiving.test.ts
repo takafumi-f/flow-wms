@@ -239,7 +239,7 @@ describe('入荷予定の詳細と更新', () => {
     expect(await race(true)).toEqual([[200, 422], 'in_progress', [4]]);
   });
 
-  it.failing('[A-RCV-17] 形式の違うIDは、見つからないものとして扱う', async () => {
+  it('[A-RCV-17] 形式の違うIDは、見つからないものとして扱う', async () => {
     expect((await call(detail, { id: 'abc' })).status).toBe(404);
     expect((await call(update, { id: 'abc', body: { note: 'x' } })).status).toBe(404);
   });

@@ -4,6 +4,7 @@ import {
 } from '@/lib/api-helpers';
 import { returnPickedStock } from '@/lib/shipping';
 import { hasRole } from '@/lib/utils/role';
+import { isUuid } from '@/lib/utils/uuid';
 import sql from '@/lib/db';
 
 export async function GET(
@@ -14,6 +15,7 @@ export async function GET(
   if (!isSessionUser(user)) return user;
 
   const { id } = await params;
+  if (!isUuid(id)) return apiError('Not found', 404);
 
   const [order] = await sql`
     SELECT so.*, p.name AS customer_name

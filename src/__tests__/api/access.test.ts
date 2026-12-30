@@ -45,7 +45,7 @@ const APIS: Api[] = [
   api('POST /api/shipping', 'operator', true),
   api('GET /api/shipping/[id]', 'viewer', false),
   api('PUT /api/shipping/[id]', 'operator', true),
-  api('GET /api/shipping/[id]/picking', 'viewer', false), // 仕様は operator 以上（A-PIC-15）
+  api('GET /api/shipping/[id]/picking', 'operator', true),
   api('POST /api/shipping/[id]/picking', 'operator', true),
   api('POST /api/shipping/[id]/ship', 'operator', true),
   api('POST /api/stocktakes', 'operator', true),

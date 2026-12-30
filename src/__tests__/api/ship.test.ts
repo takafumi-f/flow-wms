@@ -104,3 +104,8 @@ it('[A-SIP-08] 入力の形式に誤りがあれば拒否する', async () => {
   expect((await confirm(order, [10, 5], { shippingCarrier: 'unknown' })).status).toBe(400);
   expect(await statusOf(order.id)).toBe('packed');
 });
+
+it('[A-SIP-09] 形式の違う出荷指示のIDは、見つからないものとして扱う', async () => {
+  const order = await addPacked();
+  expect((await confirm({ ...order, id: 'abc' })).status).toBe(404);
+});
