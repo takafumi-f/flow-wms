@@ -1542,6 +1542,18 @@ Authorization: Bearer <JWT_TOKEN>
 
 ---
 
+## 運営会社向け API
+
+### API-056: 契約会社の一覧取得
+
+- **メソッド:** GET
+- **パス:** `/api/admin/clients`
+- **説明:** FLOW WMS を契約している会社の一覧を、有効なユーザーと倉庫の数とともに返す。
+- **認証:** 必要（運営会社の admin）
+- **レスポンス（エラー）:** 403（admin ではない、または運営会社ではない）
+
+---
+
 ## KPI・レポート API
 
 ### API-044: 当日 KPI 取得
@@ -1877,5 +1889,6 @@ Authorization: Bearer <JWT_TOKEN>
 | API-053 | POST | `/api/stocktakes/[id]/cancel` | 棚卸の中止 | manager 以上 |
 | API-054 | GET | `/api/billing` | 請求明細取得・CSV出力 | manager 以上 |
 | API-055 | PUT | `/api/shipping/[id]` | 出荷指示の更新・キャンセル | operator 以上（ピッキング開始後のキャンセルは manager 以上） |
+| API-056 | GET | `/api/admin/clients` | 契約会社の一覧取得 | 運営会社の admin |
 | WS-001 | WS | `ws://host/ws/dashboard` | ダッシュボードリアルタイム更新 | 全ロール |
 | WS-002 | WS | `ws://host/ws/picking/[taskId]` | ピッキング進捗リアルタイム更新 | operator 以上 |
