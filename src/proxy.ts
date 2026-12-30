@@ -3,7 +3,7 @@ import { auth } from '@/lib/auth';
 export default auth((req) => {
   const { nextUrl, auth: session } = req;
   const isLoggedIn = !!session;
-  const isAuthPage = nextUrl.pathname.startsWith('/login');
+  const isAuthPage = ['/login', '/signup'].includes(nextUrl.pathname);
   const isApiRoute = nextUrl.pathname.startsWith('/api');
 
   if (isApiRoute) return;

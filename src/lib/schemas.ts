@@ -199,6 +199,20 @@ export const UserUpdateSchema = UserSchema.omit({ email: true }).extend({
 });
 
 // ============================================================
+// アカウント
+// ============================================================
+
+export const SignupSchema = UserSchema.omit({ role: true, warehouseId: true }).extend({
+  companyName: z.string().trim().min(1).max(255),
+  warehouseName: z.string().trim().min(1).max(255),
+});
+
+export const PasswordChangeSchema = z.object({
+  currentPassword: z.string().min(1),
+  newPassword: PasswordSchema,
+});
+
+// ============================================================
 // ページネーション
 // ============================================================
 

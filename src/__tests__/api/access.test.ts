@@ -18,7 +18,11 @@ const api = (name: string, role: UserRole, isWarehouseRequired: boolean): Api =>
   { name, role, isWarehouseRequired }
 );
 
+// ログインしていない人が使うAPI
+const PUBLIC_APIS = ['POST /api/signup'];
+
 const APIS: Api[] = [
+  api('PUT /api/account/password', 'viewer', false),
   api('GET /api/admin/clients', 'admin', false),
   api('GET /api/alerts', 'viewer', true),
   api('GET /api/billing', 'manager', true),
@@ -123,5 +127,5 @@ it('[A-ACL-06] すべてのAPIを、上の確認の対象にしている', () =>
       const methods = [...source.matchAll(/export async function (GET|POST|PUT|PATCH|DELETE)/g)];
       return methods.map(([, method]) => `${method} /${path.dirname(file)}`);
     });
-  expect(names.sort()).toEqual(APIS.map((a) => a.name).sort());
+  expect(names.sort()).toEqual([...APIS.map((a) => a.name), ...PUBLIC_APIS].sort());
 });

@@ -48,7 +48,8 @@ export async function PUT(
         UPDATE users SET
           name = ${d.name}, role = ${d.role}, warehouse_id = ${d.warehouseId},
           is_active = ${d.isActive}, password_hash = COALESCE(${passwordHash}, password_hash),
-          -- パスワードを再設定したら、ログイン失敗によるロックも解除する
+          -- パスワードを再設定したら、それまでのログインを無効にし、ログイン失敗によるロックも解除する
+          session_version = session_version + CASE WHEN ${passwordHash !== null} THEN 1 ELSE 0 END,
           failed_login_count = CASE WHEN ${passwordHash !== null} THEN 0 ELSE failed_login_count END,
           locked_until = CASE WHEN ${passwordHash !== null} THEN NULL ELSE locked_until END
         WHERE id = ${id}

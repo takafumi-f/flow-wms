@@ -34,6 +34,7 @@ declare module '@auth/core/jwt' {
     warehouseId: string | null;
     role: UserRole;
     isPlatformOwner: boolean;
+    sessionVersion: number;
   }
 }
 
@@ -59,15 +60,16 @@ const toSessionUser = (row: UserRow): SessionUser => ({
   isPlatformOwner: row.is_platform_owner,
 });
 
-async function findActiveUser(id: string): Promise<SessionUser | null> {
+async function findActiveUser(id: string) {
   const { default: sql } = await import('@/lib/db');
-  const [row] = await sql<UserRow[]>`
-    SELECT u.id, u.tenant_id, u.warehouse_id, u.name, u.email, u.role, t.is_platform_owner
+  const [row] = await sql<(UserRow & { session_version: number })[]>`
+    SELECT u.id, u.tenant_id, u.warehouse_id, u.name, u.email, u.role, t.is_platform_owner,
+           u.session_version
     FROM users u
     JOIN tenants t ON t.id = u.tenant_id
     WHERE u.id = ${id} AND u.is_active AND t.is_active
   `;
-  return row ? toSessionUser(row) : null;
+  return row ? { ...toSessionUser(row), sessionVersion: row.session_version } : null;
 }
 
 // リクエストごとに、ログイン中のユーザーと契約会社が有効か、現在の権限は何かをDBで確認する。
@@ -75,7 +77,9 @@ async function findActiveUser(id: string): Promise<SessionUser | null> {
 async function refreshToken(token: JWT): Promise<JWT | null> {
   try {
     const user = await findActiveUser(token.id);
-    return user && { ...token, ...user };
+    // ログインした後にパスワードが変わっていれば、ログインし直してもらう
+    if (!user || user.sessionVersion !== token.sessionVersion) return null;
+    return { ...token, ...user };
   } catch (err) {
     // DBの一時的な停止で全員がログアウトしないように、Cookie は残す。
     // どの画面とAPIもDBを使うため、停止中に操作できるようにはならない
@@ -124,7 +128,9 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
   session: { strategy: 'jwt', maxAge: IDLE_TIMEOUT_SECONDS },
   callbacks: {
     async jwt({ token, user }) {
-      return user ? { ...token, ...(user as SessionUser) } : refreshToken(token);
+      if (!user) return refreshToken(token);
+      const loggedIn = await findActiveUser(user.id!);
+      return loggedIn && { ...token, ...loggedIn };
     },
     async session({ session, token }) {
       session.user.id = token.id;

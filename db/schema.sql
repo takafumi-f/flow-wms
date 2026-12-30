@@ -54,6 +54,7 @@ CREATE TABLE IF NOT EXISTS users (
   last_login_at TIMESTAMPTZ,
   failed_login_count INTEGER NOT NULL DEFAULT 0, -- 続けてログインに失敗した回数
   locked_until TIMESTAMPTZ, -- この日時まではログインできない
+  session_version INTEGER NOT NULL DEFAULT 0, -- パスワードを変えるたびに増やし、それまでのログインを無効にする
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

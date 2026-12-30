@@ -95,6 +95,20 @@ it('[A-AUT-09] 契約を停止した会社のユーザーは使えず、再開�
   expect(await authorize({ email: user.email, password })).toEqual(user);
 });
 
+it('[A-AUT-15] パスワードを変えると、それまでのログインは無効になる', async () => {
+  const token = await config.callbacks.jwt({ token: {}, user });
+  await sql`UPDATE users SET session_version = session_version + 1 WHERE id = ${user.id}`;
+  expect(await config.callbacks.jwt({ token: token! })).toBeNull();
+  const again = await config.callbacks.jwt({ token: {}, user });
+  expect(await config.callbacks.jwt({ token: again! })).not.toBeNull();
+});
+
+it('[A-AUT-16] 確認に必要な値のない古いログイン情報は、受け付けない', async () => {
+  expect(await config.callbacks.jwt({ token: { id: user.id } })).toBeNull();
+  await sql`UPDATE users SET is_active = false WHERE id = ${user.id}`;
+  expect(await config.callbacks.jwt({ token: { id: user.id } })).toBeNull();
+});
+
 describe('ログイン失敗のロック', () => {
   const login = (value = password) => authorize({ email: user.email, password: value });
   const fail = async (times: number) => {
