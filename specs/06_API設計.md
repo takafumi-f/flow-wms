@@ -1545,6 +1545,32 @@ NextAuth が発行する署名付きの Cookie（JWT）で認証する。
 
 ---
 
+## アカウント API
+
+### API-057: アカウント作成
+
+- **メソッド:** POST
+- **パス:** `/api/signup`
+- **説明:** 会社・倉庫・最初の管理者を登録する。フリープランで始まる。途中で失敗した場合は、何も登録しない。
+- **認証:** 不要（`SIGNUP_ENABLED` で受け付けている場合だけ）
+- **リクエスト Body:** `companyName`、`warehouseName`、`name`、`email`、`password`
+- **レスポンス（成功 201）:** `{ "success": true }`
+- **レスポンス（エラー）:** 400（形式誤り）、404（受け付けていない）、409（メールアドレスの重複）
+
+---
+
+### API-058: パスワード変更
+
+- **メソッド:** PUT
+- **パス:** `/api/account/password`
+- **説明:** ログイン中のユーザーが、自分のパスワードを変更する。変更すると、それまでのログインはすべて無効になる。
+- **認証:** 必要（viewer 以上）
+- **リクエスト Body:** `currentPassword`、`newPassword`
+- **レスポンス（成功 200）:** `{ "success": true }`
+- **レスポンス（エラー）:** 400（形式誤り）、422（現在のパスワードの誤り、現在と同じパスワード）、429（続けて間違えたためロック中）
+
+---
+
 ## 運営会社向け API
 
 ### API-056: 契約会社の一覧取得
@@ -1893,5 +1919,7 @@ NextAuth が発行する署名付きの Cookie（JWT）で認証する。
 | API-054 | GET | `/api/billing` | 請求明細取得・CSV出力 | manager 以上 |
 | API-055 | PUT | `/api/shipping/[id]` | 出荷指示の更新・キャンセル | operator 以上（ピッキング開始後のキャンセルは manager 以上） |
 | API-056 | GET | `/api/admin/clients` | 契約会社の一覧取得 | 運営会社の admin |
+| API-057 | POST | `/api/signup` | アカウント作成 | 不要 |
+| API-058 | PUT | `/api/account/password` | パスワード変更 | viewer 以上 |
 | WS-001 | WS | `ws://host/ws/dashboard` | ダッシュボードリアルタイム更新 | 全ロール |
 | WS-002 | WS | `ws://host/ws/picking/[taskId]` | ピッキング進捗リアルタイム更新 | operator 以上 |
