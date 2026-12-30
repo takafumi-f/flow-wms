@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
-  requireWarehouseRole, isSessionUser, apiError, toErrorResponse,
+  requireWarehouseRole, isSessionUser, apiError, toCsvResponse, toErrorResponse,
 } from '@/lib/api-helpers';
 import { getBillingUsage } from '@/lib/billing';
 import { buildBillingLines, getBillingPeriod, toBillingCsv } from '@/lib/utils/billing';
@@ -26,12 +26,7 @@ export async function GET(req: NextRequest) {
 
     if (params.get('format') === 'csv') {
       const fileName = `billing-${year}-${String(month).padStart(2, '0')}.csv`;
-      return new NextResponse(toBillingCsv(lines, total), {
-        headers: {
-          'Content-Type': 'text/csv; charset=utf-8',
-          'Content-Disposition': `attachment; filename="${fileName}"`,
-        },
-      });
+      return toCsvResponse(toBillingCsv(lines, total), fileName);
     }
 
     const [storage, inbound, outbound] = lines;

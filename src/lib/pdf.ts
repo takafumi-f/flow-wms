@@ -2,8 +2,10 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { NextResponse } from 'next/server';
 import PDFDocument from 'pdfkit';
+import type { ReportOwner } from '@/lib/reports';
 import type { DeliveryNote, PickingList } from '@/lib/shipping-documents';
 import { formatTokyoDateTime } from '@/lib/utils/date';
+import type { DailyReport, DailySection, InventoryReport } from '@/lib/utils/reports';
 
 const FONT_PATH = path.join(process.cwd(), 'assets/fonts/BIZUDPGothic-Regular.ttf');
 const MARGIN = 40;
@@ -162,6 +164,67 @@ export function renderDeliveryNote(note: DeliveryNote): Promise<Buffer> {
       { header: '期限', width: 0.15, value: (r) => r.expiryDate ?? '' },
       { header: '数量', width: 0.15, align: 'right', value: formatQuantity },
     ], note.rows);
+  });
+}
+
+const formatNumber = (value: number) => value.toLocaleString('ja-JP');
+
+function drawReportHeader(doc: Doc, title: string, date: string, owner: ReportOwner): void {
+  drawTitle(doc, title);
+  drawFields(doc, [
+    ['日付', date],
+    ['会社・倉庫', `${owner.company}　${owner.warehouse}`],
+    ['印刷日時', formatTokyoDateTime(new Date())],
+  ]);
+  doc.moveDown(0.5);
+}
+
+export function renderDailyReport(report: DailyReport, owner: ReportOwner): Promise<Buffer> {
+  return render(`入出荷日報 ${report.date}`, (doc) => {
+    drawReportHeader(doc, '入出荷日報', report.date, owner);
+    const drawSection = (label: string, partnerLabel: string, { orders, itemCount, quantity }: DailySection) => {
+      // 見出しだけがページの最後に残らないようにする
+      if (doc.y + 80 > contentBottom(doc)) doc.addPage();
+      doc.fontSize(12).text(
+        `${label}実績　${formatNumber(orders.length)}件 / ${formatNumber(itemCount)}品目 / 数量 ${formatNumber(quantity)}`,
+        MARGIN, doc.y, { width: contentWidth(doc) },
+      );
+      doc.moveDown(0.4);
+      drawTable(doc, [
+        { header: `${label}番号`, width: 0.28, value: (r) => r.orderNumber },
+        { header: partnerLabel, width: 0.44, value: (r) => r.partnerName ?? '-' },
+        { header: '品目数', width: 0.13, align: 'right', value: (r) => formatNumber(r.itemCount) },
+        { header: '数量', width: 0.15, align: 'right', value: (r) => formatNumber(r.quantity) },
+      ], orders);
+      doc.y += 20;
+    };
+    drawSection('入荷', '仕入先', report.receiving);
+    drawSection('出荷', '出荷先', report.shipping);
+  });
+}
+
+export function renderInventoryReport(report: InventoryReport, owner: ReportOwner): Promise<Buffer> {
+  const { itemCount, quantity, amount, lowStockItemCount, expiringItemCount } = report.summary;
+  return render(`在庫レポート ${report.date}`, (doc) => {
+    drawReportHeader(doc, '在庫レポート', report.date, owner);
+    const summary = [
+      `在庫のある品目 ${formatNumber(itemCount)}`,
+      `総在庫数 ${formatNumber(quantity)}`,
+      `在庫金額 ${formatNumber(amount)}円`,
+      `発注点以下 ${formatNumber(lowStockItemCount)}品目`,
+      ...(expiringItemCount === null ? [] : [`期限30日以内 ${formatNumber(expiringItemCount)}品目`]),
+    ];
+    doc.fontSize(10).text(summary.join('　'), MARGIN, doc.y, { width: contentWidth(doc) });
+    doc.moveDown(0.6);
+    drawTable(doc, [
+      { header: '商品コード', width: 0.15, value: (r) => r.code },
+      { header: '商品名', width: 0.23, value: (r) => r.name },
+      { header: '在庫数', width: 0.12, align: 'right', value: formatQuantity },
+      { header: '有効在庫', width: 0.1, align: 'right', value: (r) => (r.availableQty === null ? '-' : formatNumber(r.availableQty)) },
+      { header: '単価', width: 0.12, align: 'right', value: (r) => formatNumber(r.unitPrice) },
+      { header: '在庫金額', width: 0.14, align: 'right', value: (r) => formatNumber(r.amount) },
+      { header: '注意', width: 0.14, value: (r) => r.warnings.join('・') || '-' },
+    ], report.items);
   });
 }
 

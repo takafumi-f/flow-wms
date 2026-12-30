@@ -74,6 +74,15 @@ export function toErrorResponse(err: unknown, label: string): NextResponse {
   return apiError('処理に失敗しました');
 }
 
+export function toCsvResponse(csv: string, fileName: string): NextResponse {
+  return new NextResponse(csv, {
+    headers: {
+      'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`,
+    },
+  });
+}
+
 export function paginate<T>(
   data: T[],
   total: number,

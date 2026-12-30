@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { AUDIT_ACTION_LABELS, AUDIT_TARGET_LABELS } from '@/lib/utils/audit';
 import type { AuditAction, AuditTargetType } from '@/lib/utils/audit';
+import { getTokyoDate, getTokyoDateDaysAgo } from '@/lib/utils/date';
+import { DEFAULT_OPERATION_DAYS, MAX_OPERATION_DAYS } from '@/lib/utils/reports';
 
 // z.uuid() は版の番号まで確認するため、デモデータの倉庫IDなどを受け付けない
 const Id = z.guid();
@@ -257,3 +259,29 @@ export const AuditLogQuerySchema = z.object({
 });
 
 export type AuditLogQuery = z.infer<typeof AuditLogQuerySchema>;
+
+// ============================================================
+// レポート
+// ============================================================
+
+const PastDate = DateString.refine((v) => v <= getTokyoDate());
+const Today = PastDate.default(() => getTokyoDate());
+
+export const DailyReportQuerySchema = z.object({
+  date: Today,
+  format: z.enum(['csv', 'pdf']).optional(),
+});
+
+export const InventoryReportQuerySchema = DailyReportQuerySchema.extend({
+  page: z.coerce.number().int().min(1).default(1),
+});
+
+export const OperationsReportQuerySchema = z.object({
+  dateFrom: PastDate.default(() => getTokyoDateDaysAgo(DEFAULT_OPERATION_DAYS - 1)),
+  dateTo: Today,
+  userId: Id.optional(),
+  format: z.literal('csv').optional(),
+}).refine(({ dateFrom, dateTo }) => {
+  const days = (Date.parse(dateTo) - Date.parse(dateFrom)) / (24 * 60 * 60 * 1000) + 1;
+  return days >= 1 && days <= MAX_OPERATION_DAYS;
+});

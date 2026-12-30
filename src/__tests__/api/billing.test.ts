@@ -74,7 +74,7 @@ it('[A-BIL-05] CSVで出力する', async () => {
   const res = await callRaw(GET, { query: { ...MAY, format: 'csv' } });
   expect(res.status).toBe(200);
   expect(res.headers.get('Content-Type')).toMatch('text/csv');
-  expect(res.headers.get('Content-Disposition')).toBe('attachment; filename="billing-2026-05.csv"');
+  expect(res.headers.get('Content-Disposition')).toBe("attachment; filename*=UTF-8''billing-2026-05.csv");
   // text() はBOMを取り除くため、バイト列で確認する
   const csv = Buffer.from(await res.arrayBuffer()).toString('utf8');
   expect(csv.startsWith('\uFEFF項目,')).toBe(true);
