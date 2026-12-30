@@ -393,3 +393,16 @@ export interface PartnerInput {
   email: string | null;
   contactName: string | null;
 }
+
+// 棚単位の在庫明細（在庫移動の検索結果）
+export interface InventoryDetail {
+  id: string;
+  itemCode: string;
+  itemName: string;
+  unit: string;
+  locationCode: string;
+  lotNumber: string | null;
+  serialNumber: string | null;
+  expiryDate: string | null;
+  availableQty: number;
+}

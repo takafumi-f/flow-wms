@@ -80,8 +80,7 @@ export const ShipSchema = z.object({
 
 export const InventoryMoveSchema = z.object({
   inventoryId: z.string().uuid(),
-  fromLocationId: z.string().uuid(),
-  toLocationId: z.string().uuid(),
+  toLocationCode: z.string().trim().min(1).max(50),
   quantity: z.number().int().positive(),
   note: z.string().max(1000).nullable().optional(),
 });
