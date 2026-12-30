@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import {
   requireSession, requireWarehouseRole, isSessionUser, apiError, BusinessError, toErrorResponse,
 } from '@/lib/api-helpers';
+import { isUuid } from '@/lib/utils/uuid';
 import sql from '@/lib/db';
 
 export async function GET(
@@ -12,6 +13,7 @@ export async function GET(
   if (!isSessionUser(user)) return user;
 
   const { id } = await params;
+  if (!isUuid(id)) return apiError('Not found', 404);
 
   const [order] = await sql`
     SELECT ro.*, p.name AS supplier_name

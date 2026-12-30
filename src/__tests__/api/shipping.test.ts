@@ -198,7 +198,7 @@ describe('出荷指示の詳細と更新', () => {
     }
   });
 
-  it.failing('[A-SHP-14] 形式の違うIDは、見つからないものとして扱う', async () => {
+  it('[A-SHP-14] 形式の違うIDは、見つからないものとして扱う', async () => {
     expect((await call(detail, { id: 'abc' })).status).toBe(404);
     expect((await call(update, { id: 'abc', body: { trackingNumber: 'x' } })).status).toBe(404);
   });

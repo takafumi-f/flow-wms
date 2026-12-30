@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireWarehouseRole, isSessionUser, apiError } from '@/lib/api-helpers';
 import { ShipSchema } from '@/lib/schemas';
 import { getShipBlockReason, type ShipBlockReason } from '@/lib/utils/shipping-inspection';
+import { isUuid } from '@/lib/utils/uuid';
 import sql from '@/lib/db';
 
 const BLOCK_RESPONSES: Record<ShipBlockReason, { message: string; status: number }> = {
@@ -22,6 +23,7 @@ export async function POST(
   const body = await req.json().catch(() => null);
   const parsed = ShipSchema.safeParse(body);
   if (!parsed.success) return apiError('入力内容に誤りがあります', 400, parsed.error.flatten());
+  if (!isUuid(id)) return apiError('出荷指示が見つかりません', 404);
 
   const { shippingCarrier, trackingNumber, lines: inspectedLines } = parsed.data;
   const inspected = Object.fromEntries(inspectedLines.map((l) => [l.lineId, l.inspectedQty]));

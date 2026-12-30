@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireWarehouseRole, isSessionUser, apiError } from '@/lib/api-helpers';
 import { PickingSchema } from '@/lib/schemas';
 import { getTokyoDate } from '@/lib/utils/date';
+import { isUuid } from '@/lib/utils/uuid';
 import sql from '@/lib/db';
 import type { PickingCandidate } from '@/types';
 
@@ -17,6 +18,7 @@ export async function GET(
   const { id: orderId } = await params;
   const lineId = PickingSchema.shape.lineId.safeParse(req.nextUrl.searchParams.get('lineId'));
   if (!lineId.success) return apiError('明細の指定に誤りがあります', 400);
+  if (!isUuid(orderId)) return apiError('出荷明細が見つかりません', 404);
 
   const [line] = await sql`
     SELECT sol.item_id
@@ -60,6 +62,7 @@ export async function POST(
   const body = await req.json().catch(() => null);
   const parsed = PickingSchema.safeParse(body);
   if (!parsed.success) return apiError('入力内容に誤りがあります', 400, parsed.error.flatten());
+  if (!isUuid(orderId)) return apiError('出荷明細が見つかりません', 404);
 
   const { lineId, pickedQty, inventoryId } = parsed.data;
 

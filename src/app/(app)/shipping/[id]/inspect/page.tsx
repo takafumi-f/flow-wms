@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { auth } from '@/lib/auth';
+import { isUuid } from '@/lib/utils/uuid';
 import { Card, CardContent } from '@/components/ui/card';
 import { ShippingStatusBadge } from '@/components/ui/badge';
 import { InspectForm, type InspectFormLine } from '@/components/shipping/inspect-form';
@@ -18,6 +19,7 @@ interface OrderRow {
 }
 
 async function getOrder(id: string, warehouseId: string) {
+  if (!isUuid(id)) return null;
   const { default: sql } = await import('@/lib/db');
   const [order] = await sql<OrderRow[]>`
     SELECT so.*, p.name AS customer_name
