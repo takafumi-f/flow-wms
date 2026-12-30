@@ -328,40 +328,34 @@ Authorization: Bearer <JWT_TOKEN>
 
 ---
 
-### API-006: 発注更新
+### API-006: 入荷予定の更新・キャンセル
 
 - **メソッド:** PUT
-- **パス:** `/api/receiving/orders/[id]`
-- **説明:** 発注情報を更新する。ステータスが `draft` または `ordered` の場合のみ更新可能。
+- **パス:** `/api/receiving/[id]`
+- **説明:** 入荷予定の備考を変更する、またはキャンセルする。検品を始めた後は、キャンセルできない（F-01-05）。
 - **認証:** 必要（operator 以上）
 - **リクエスト Body:**
 
 ```json
 {
-  "expected_arrival_at": "2026-06-26T12:00:00Z",
-  "note": "修正: 翌日入荷に変更",
-  "lines": [
-    {
-      "id": "pol_01AAA",
-      "quantity": 60
-    }
-  ]
+  "status": "cancelled",
+  "note": "仕入先の都合で中止"
 }
 ```
 
-- **レスポンス（成功 200）:** 更新後の発注詳細（API-005 と同形式）
-- **レスポンス（エラー 422）:**
+| フィールド | 必須 | 説明 |
+|-----------|:----:|------|
+| `status` | 任意 | `cancelled` だけを指定できる。入荷中・入荷完了への変更は、API-008・API-009 が行う |
+| `note` | 任意 | 備考。検品を始めた後も変更できる |
 
-```json
-{
-  "error": "入荷中の発注は更新できません",
-  "code": "INVALID_STATUS_TRANSITION"
-}
-```
+- **レスポンス（成功 200）:** 更新後の入荷予定
+- **レスポンス（エラー）:**
 
-- **備考:**
-  - `completed`・`cancelled` の入荷予定は、状態も備考も更新できない（422）
-  - 入荷中（`in_progress`）の更新は、現在は制限していない
+| ステータス | 条件 |
+|-----------|------|
+| 400 | `cancelled` 以外の状態を指定 |
+| 404 | 入荷予定がない |
+| 422 | 完了・キャンセル済みの入荷予定の更新、1点でも検品した入荷予定のキャンセル |
 
 ---
 
@@ -882,9 +876,39 @@ Authorization: Bearer <JWT_TOKEN>
 }
 ```
 
-- **備考:**
-  - 出荷確定と同時に在庫トランザクションを記録する。取消は不可（返品処理で対応）
-  - 出荷指示の更新（PUT `/api/shipping/[id]`）でも、`shipped`・`cancelled` の出荷指示は状態を変更できない（422）。追跡番号の訂正はできる
+- **備考:** 出荷確定と同時に在庫トランザクションを記録する。取消は不可（返品処理で対応）。
+
+---
+
+### API-055: 出荷指示の更新・キャンセル
+
+- **メソッド:** PUT
+- **パス:** `/api/shipping/[id]`
+- **説明:** 追跡番号を変更する、または出荷指示をキャンセルする（F-06-06）。
+- **認証:** 必要（operator 以上。ピッキング開始後のキャンセルは manager 以上）
+- **リクエスト Body:**
+
+```json
+{ "status": "cancelled" }
+```
+
+| フィールド | 必須 | 説明 |
+|-----------|:----:|------|
+| `status` | 任意 | `cancelled` だけを指定できる。ほかの状態への変更は、API-048・API-017 が行う |
+| `trackingNumber` | 任意 | 追跡番号。出荷後も訂正できる |
+
+- **レスポンス（成功 200）:** 更新後の出荷指示
+- **レスポンス（エラー）:**
+
+| ステータス | 条件 |
+|-----------|------|
+| 400 | `cancelled` 以外の状態を指定 |
+| 403 | 権限がない、または operator がピッキング開始後にキャンセル |
+| 404 | 出荷指示がない |
+| 409 | 他の処理と同時に更新された |
+| 422 | 出荷済み・キャンセル済みの出荷指示の状態変更、戻す先の棚が無効、取り出した在庫の記録がない |
+
+- **備考:** ピッキング開始後にキャンセルすると、取り出した在庫を、ロット・賞味期限・入荷日を変えずに元の棚へ戻す。在庫トランザクションに `ship_cancel` として記録し、明細のピッキング数は0に戻す。
 
 ---
 
@@ -1803,7 +1827,7 @@ Authorization: Bearer <JWT_TOKEN>
 | API-003 | GET | `/api/receiving/orders` | 発注一覧取得 | operator 以上 |
 | API-004 | POST | `/api/receiving/orders` | 発注登録 | operator 以上 |
 | API-005 | GET | `/api/receiving/orders/[id]` | 発注詳細取得 | operator 以上 |
-| API-006 | PUT | `/api/receiving/orders/[id]` | 発注更新 | operator 以上 |
+| API-006 | PUT | `/api/receiving/[id]` | 入荷予定の更新・キャンセル | operator 以上 |
 | API-007 | POST | `/api/receiving/orders/[id]/start` | 入荷開始 | operator 以上 |
 | API-008 | POST | `/api/receiving/[id]/inspect` | 入荷検品登録 | operator 以上 |
 | API-009 | POST | `/api/receiving/[id]/complete` | 入荷完了（不足あり） | operator 以上 |
@@ -1852,5 +1876,6 @@ Authorization: Bearer <JWT_TOKEN>
 | API-052 | POST | `/api/stocktakes/[id]/complete` | 棚卸の確定 | manager 以上 |
 | API-053 | POST | `/api/stocktakes/[id]/cancel` | 棚卸の中止 | manager 以上 |
 | API-054 | GET | `/api/billing` | 請求明細取得・CSV出力 | manager 以上 |
+| API-055 | PUT | `/api/shipping/[id]` | 出荷指示の更新・キャンセル | operator 以上（ピッキング開始後のキャンセルは manager 以上） |
 | WS-001 | WS | `ws://host/ws/dashboard` | ダッシュボードリアルタイム更新 | 全ロール |
 | WS-002 | WS | `ws://host/ws/picking/[taskId]` | ピッキング進捗リアルタイム更新 | operator 以上 |
