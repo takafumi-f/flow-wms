@@ -7,6 +7,7 @@ export const metadata: Metadata = { title: 'ハンディ端末' };
 const menus = [
   { href: '/handy/receive', label: '入荷検品', icon: '📦', desc: '届いた商品を検品して棚に格納' },
   { href: '/handy/pick', label: 'ピッキング', icon: '🔍', desc: '出荷する商品を棚から集める' },
+  { href: '/handy/stocktake', label: '棚卸', icon: '🧮', desc: '棚の在庫を数えて記録' },
 ];
 
 export default function HandyMenuPage() {

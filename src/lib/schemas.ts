@@ -86,6 +86,20 @@ export const InventoryMoveSchema = z.object({
 });
 
 // ============================================================
+// 棚卸
+// ============================================================
+
+export const StocktakeSchema = z.object({
+  zone: z.string().trim().min(1).max(50).nullable(), // null は全ゾーン
+  targetDate: DateString,
+});
+
+export const StocktakeCountSchema = z.object({
+  lineId: z.string().uuid(),
+  countedQty: z.number().int().nonnegative().max(2_147_483_647),
+});
+
+// ============================================================
 // マスタ共通
 // ============================================================
 
