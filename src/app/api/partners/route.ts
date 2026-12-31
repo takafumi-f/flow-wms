@@ -20,7 +20,7 @@ export async function GET(req: NextRequest) {
 
   const params = Object.fromEntries(req.nextUrl.searchParams);
   const query = QuerySchema.safeParse(params);
-  if (!query.success) return apiError('Invalid query parameters', 400);
+  if (!query.success) return apiError('検索の条件に誤りがあります', 400);
 
   const { page, limit, q, type } = query.data;
   const offset = (page - 1) * limit;

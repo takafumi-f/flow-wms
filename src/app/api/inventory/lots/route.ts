@@ -5,7 +5,7 @@ import sql from '@/lib/db';
 export async function GET(req: NextRequest) {
   const user = await requireSession();
   if (!isSessionUser(user)) return user;
-  if (!user.warehouseId) return apiError('No warehouse assigned', 403);
+  if (!user.warehouseId) return apiError('担当倉庫が設定されていません', 403);
 
   const itemId = req.nextUrl.searchParams.get('itemId');
 

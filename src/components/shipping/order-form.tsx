@@ -120,18 +120,22 @@ export function ShippingOrderForm({ order }: { order?: EditableShippingOrder }) 
       setIsLoading(false);
       return;
     }
-    const res = await fetch(order ? `/api/shipping/${order.id}` : '/api/shipping', {
-      method: order ? 'PUT' : 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-
-    setIsLoading(false);
-    if (res.ok) {
-      router.push(order ? `/shipping/${order.id}` : '/shipping');
-    } else {
-      const data = await res.json();
-      setError(data.error ?? (order ? '保存に失敗しました' : '登録に失敗しました'));
+    try {
+      const res = await fetch(order ? `/api/shipping/${order.id}` : '/api/shipping', {
+        method: order ? 'PUT' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (res.ok) {
+        router.push(order ? `/shipping/${order.id}` : '/shipping');
+        return;
+      }
+      const data = await res.json().catch(() => null);
+      setError(data?.error ?? (order ? '保存に失敗しました' : '登録に失敗しました'));
+    } catch {
+      setError('通信に失敗しました。もう一度お試しください');
+    } finally {
+      setIsLoading(false);
     }
   }
 

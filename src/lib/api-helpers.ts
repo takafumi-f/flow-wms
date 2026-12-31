@@ -8,7 +8,7 @@ export type WarehouseUser = SessionUser & { warehouseId: string };
 export async function requireSession(): Promise<SessionUser | NextResponse> {
   const session = await auth();
   if (!session?.user) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    return apiError('ログインの有効期限が切れています。ログインし直してください', 401);
   }
   return session.user as SessionUser;
 }

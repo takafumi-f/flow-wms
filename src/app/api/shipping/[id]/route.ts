@@ -24,7 +24,7 @@ export async function GET(
   if (!isSessionUser(user)) return user;
 
   const { id } = await params;
-  if (!isUuid(id)) return apiError('Not found', 404);
+  if (!isUuid(id)) return apiError('出荷指示が見つかりません', 404);
 
   const [order] = await sql`
     SELECT so.*, p.name AS customer_name
@@ -34,7 +34,7 @@ export async function GET(
       AND so.warehouse_id = ${user.warehouseId!}
   `;
 
-  if (!order) return apiError('Not found', 404);
+  if (!order) return apiError('出荷指示が見つかりません', 404);
 
   const lines = await sql`
     SELECT sol.*, i.code AS item_code, i.name AS item_name, i.unit,
@@ -58,11 +58,11 @@ export async function PUT(
 
   const { id } = await params;
   const body = await req.json().catch(() => null);
-  if (!body) return apiError('Invalid body', 400);
+  if (!body) return apiError('入力内容に誤りがあります', 400);
 
   // ほかの状態への変更は、ピッキング（picking）と出荷確定（ship）のAPIだけで行う
   if (body.status && body.status !== 'cancelled') {
-    return apiError('Invalid status', 400);
+    return apiError('この状態には変更できません', 400);
   }
 
   // 状態と追跡番号のほかの項目があれば、内容の修正として扱う
