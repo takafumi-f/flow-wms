@@ -290,6 +290,12 @@ export const InventoryQuerySchema = PaginationSchema.extend({
 // 監査ログ
 // ============================================================
 
+// 商品のIDは、カンマ区切りで受け取る
+export const AvailabilityQuerySchema = z.object({
+  itemIds: z.string().transform((v) => v.split(',')).pipe(z.array(Id).max(100)),
+  orderId: Id.optional(),
+});
+
 export const AuditLogQuerySchema = z.object({
   dateFrom: DateString,
   dateTo: DateString,

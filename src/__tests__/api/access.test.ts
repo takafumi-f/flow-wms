@@ -31,6 +31,7 @@ const APIS: Api[] = [
   api('GET /api/reports/inventory', 'manager', true),
   api('GET /api/reports/operations', 'manager', true),
   api('GET /api/inventory', 'viewer', false),
+  api('GET /api/inventory/availability', 'operator', true),
   api('GET /api/inventory/detail', 'viewer', true),
   api('GET /api/inventory/lots', 'viewer', true),
   api('POST /api/inventory/move', 'operator', true),

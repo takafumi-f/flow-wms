@@ -1,12 +1,13 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Input, Select } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { SearchSelect, type Option } from '@/components/ui/search-select';
 import type { EditableShippingOrder } from '@/lib/orders';
+import { formatShortage, getShortages, type ItemAvailability } from '@/lib/utils/shortage';
 
 interface Line {
   key: number;
@@ -16,6 +17,18 @@ interface Line {
 }
 
 const EMPTY_LINE = { itemId: '', orderedQty: 1 };
+
+// 商品ごとの、出荷に使える在庫とほかの出荷指示の予定。itemIds はカンマ区切り
+async function fetchAvailabilities(
+  itemIds: string,
+  orderId?: string,
+  signal?: AbortSignal,
+): Promise<ItemAvailability[]> {
+  const params = new URLSearchParams({ itemIds, ...(orderId && { orderId }) });
+  const res = await fetch(`/api/inventory/availability?${params}`, { signal });
+  if (!res.ok) throw new Error(String(res.status));
+  return res.json();
+}
 
 // 出荷指示の登録と修正。order を渡すと、その内容を修正する
 export function ShippingOrderForm({ order }: { order?: EditableShippingOrder }) {
@@ -29,6 +42,19 @@ export function ShippingOrderForm({ order }: { order?: EditableShippingOrder }) 
   ));
   const nextKey = useRef(lines.length);
   const [error, setError] = useState('');
+  const [availabilities, setAvailabilities] = useState<ItemAvailability[]>([]);
+
+  const itemIds = [...new Set(lines.map((l) => l.itemId).filter(Boolean))].sort().join(',');
+  const shortages = getShortages(lines, availabilities);
+
+  useEffect(() => {
+    if (!itemIds) return;
+    const controller = new AbortController();
+    fetchAvailabilities(itemIds, order?.id, controller.signal)
+      .then(setAvailabilities)
+      .catch(() => {}); // 登録するときに調べ直し、そこでも失敗したら伝える
+    return () => controller.abort();
+  }, [itemIds, order?.id]);
 
   const addLine = () => {
     const key = nextKey.current++;
@@ -37,6 +63,29 @@ export function ShippingOrderForm({ order }: { order?: EditableShippingOrder }) 
   const removeLine = (i: number) => setLines((prev) => prev.filter((_, idx) => idx !== i));
   const updateLine = (i: number, field: Exclude<keyof Line, 'key' | 'item'>, value: string | number) =>
     setLines((prev) => prev.map((l, idx) => idx === i ? { ...l, [field]: value } : l));
+
+  // 最新の在庫で調べ直し、足りないときは登録してよいかを確認する
+  async function confirmShortage(): Promise<boolean> {
+    const action = order ? '保存' : '登録';
+    let latest: ItemAvailability[];
+    try {
+      latest = await fetchAvailabilities(itemIds, order?.id);
+    } catch {
+      return window.confirm(`在庫が足りるかを確認できませんでした。このまま${action}しますか？`);
+    }
+    setAvailabilities(latest);
+    const messages = getShortages(lines, latest).map((s) => {
+      const rows = lines.flatMap((l, i) => (l.itemId === s.itemId ? [i + 1] : []));
+      return `・明細の${rows.join('、')}行目: ${formatShortage(s)}`;
+    });
+    return messages.length === 0 || window.confirm([
+      '在庫が足りない商品があります。',
+      messages.join('\n'),
+      `このまま${action}すると、足りない分が入荷するまで出荷できません。`
+        + '数量を減らす場合は［キャンセル］を押して、明細を直してください。',
+      `このまま${action}する場合は［OK］を押してください。`,
+    ].join('\n\n'));
+  }
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -67,6 +116,10 @@ export function ShippingOrderForm({ order }: { order?: EditableShippingOrder }) 
     }
 
     setIsLoading(true);
+    if (!await confirmShortage()) {
+      setIsLoading(false);
+      return;
+    }
     const res = await fetch(order ? `/api/shipping/${order.id}` : '/api/shipping', {
       method: order ? 'PUT' : 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -197,33 +250,43 @@ export function ShippingOrderForm({ order }: { order?: EditableShippingOrder }) 
             </div>
           </CardHeader>
           <CardContent className="space-y-3">
-            {lines.map((line, i) => (
-              <div key={line.key} className="flex gap-2 items-end">
-                <div className="flex-1">
-                  <SearchSelect
-                    endpoint="/api/items"
-                    label={i === 0 ? '商品' : undefined}
-                    ariaLabel={`${i + 1}行目の商品`}
-                    defaultOption={line.item}
-                    onSelect={(itemId) => updateLine(i, 'itemId', itemId)}
-                  />
+            {lines.map((line, i) => {
+              const shortage = shortages.find((s) => s.itemId === line.itemId);
+              return (
+                <div key={line.key} className="space-y-1">
+                  <div className="flex gap-2 items-end">
+                    <div className="flex-1">
+                      <SearchSelect
+                        endpoint="/api/items"
+                        label={i === 0 ? '商品' : undefined}
+                        ariaLabel={`${i + 1}行目の商品`}
+                        defaultOption={line.item}
+                        onSelect={(itemId) => updateLine(i, 'itemId', itemId)}
+                      />
+                    </div>
+                    <div className="w-24">
+                      <Input
+                        label={i === 0 ? '数量' : undefined}
+                        type="number"
+                        min={1}
+                        value={line.orderedQty}
+                        onChange={(e) => updateLine(i, 'orderedQty', Number(e.target.value))}
+                      />
+                    </div>
+                    {lines.length > 1 && (
+                      <Button type="button" variant="ghost" size="sm" onClick={() => removeLine(i)} className="text-red-500 mb-0.5">
+                        ✕
+                      </Button>
+                    )}
+                  </div>
+                  {shortage && (
+                    <p role="status" className="text-sm text-yellow-800 bg-yellow-50 rounded-md px-3 py-2">
+                      在庫が足りません。{formatShortage(shortage)}
+                    </p>
+                  )}
                 </div>
-                <div className="w-24">
-                  <Input
-                    label={i === 0 ? '数量' : undefined}
-                    type="number"
-                    min={1}
-                    value={line.orderedQty}
-                    onChange={(e) => updateLine(i, 'orderedQty', Number(e.target.value))}
-                  />
-                </div>
-                {lines.length > 1 && (
-                  <Button type="button" variant="ghost" size="sm" onClick={() => removeLine(i)} className="text-red-500 mb-0.5">
-                    ✕
-                  </Button>
-                )}
-              </div>
-            ))}
+              );
+            })}
           </CardContent>
         </Card>
 

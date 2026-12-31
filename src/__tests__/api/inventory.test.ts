@@ -1,12 +1,13 @@
 import { GET as list } from '@/app/api/inventory/route';
+import { GET as availability } from '@/app/api/inventory/availability/route';
 import { GET as search } from '@/app/api/inventory/detail/route';
 import { GET as lots } from '@/app/api/inventory/lots/route';
 import type { InventoryDetail } from '@/types';
 import { loginAs } from './helpers/auth';
 import {
-  addItem, addLocation, addStock, addWarehouse, createTenant, type Tenant,
+  addItem, addLocation, addShipping, addStock, addWarehouse, createTenant, type Tenant,
 } from './helpers/data';
-import { call } from './helpers/request';
+import { call, freezeTime } from './helpers/request';
 
 let tenant: Tenant;
 let other: Tenant;
@@ -180,5 +181,64 @@ describe('ロット一覧', () => {
     await addStock(tenant, (await addItem(tenant)).id, 1, { lot_number: 'L2' });
     const { body } = await call(lots, { query: { itemId: item.id } });
     expect(body.map((r: { lot_number: string }) => r.lot_number)).toEqual(['L1']);
+  });
+});
+
+describe('出荷できる数', () => {
+  beforeEach(() => loginAs(tenant.operator));
+  const get = (itemIds: string[], query = {}) => (
+    call(availability, { query: { itemIds: itemIds.join(','), ...query } })
+  );
+
+  it('[A-AVL-01] 商品ごとに、出荷に使える在庫を合計する', async () => {
+    freezeTime('2026-06-24T15:30:00Z'); // 日本時間では 6/25
+    const [item, empty] = [await addItem(tenant), await addItem(tenant)];
+    await addStock(tenant, item.id, 30, { reserved_qty: 5 });
+    await addStock(tenant, item.id, 20, { expiry_date: '2026-06-25' });
+    await addStock(tenant, item.id, 100, { expiry_date: '2026-06-24' });
+    const second = { ...tenant, warehouseId: (await addWarehouse(tenant.id)).id };
+    await addStock(second, item.id, 100);
+
+    const { status, body } = await get([item.id, empty.id]);
+    expect(status).toBe(200);
+    expect(body).toHaveLength(2);
+    expect(body).toContainEqual({ itemId: item.id, stockQty: 45, plannedQty: 0 });
+    expect(body).toContainEqual({ itemId: empty.id, stockQty: 0, plannedQty: 0 });
+  });
+
+  it('[A-AVL-02] ほかの出荷指示の、まだピッキングしていない数を合計する', async () => {
+    const [item, another] = [await addItem(tenant), await addItem(tenant)];
+    const add = (t: Tenant, status: string, ordered_qty: number, picked_qty = 0) => (
+      addShipping(t, [{ item_id: item.id, ordered_qty, picked_qty }], { status })
+    );
+    const { id: editing } = await add(tenant, 'pending', 3);
+    await addShipping(tenant, [
+      { item_id: item.id, ordered_qty: 10 }, { item_id: item.id, ordered_qty: 20 },
+      { item_id: another.id, ordered_qty: 500 },
+    ]);
+    await add(tenant, 'picking', 100, 40);
+    await add(tenant, 'shipped', 1000);
+    await add(tenant, 'cancelled', 1000);
+    await add({ ...tenant, warehouseId: (await addWarehouse(tenant.id)).id }, 'pending', 1000);
+
+    expect((await get([item.id])).body).toEqual([{ itemId: item.id, stockQty: 0, plannedQty: 93 }]);
+    expect((await get([item.id], { orderId: editing })).body)
+      .toEqual([{ itemId: item.id, stockQty: 0, plannedQty: 90 }]);
+  });
+
+  it('[A-AVL-03] 別の会社の商品は返さない', async () => {
+    const item = await addItem(other);
+    await addStock(other, item.id, 10);
+    expect(await get([item.id])).toEqual({ status: 200, body: [] });
+  });
+
+  it('[A-AVL-04] 条件に誤りがあれば拒否する', async () => {
+    const { id } = await addItem(tenant);
+    expect((await call(availability)).status).toBe(400);
+    expect((await get([])).status).toBe(400);
+    expect((await get([id, 'abc'])).status).toBe(400);
+    expect((await get([id], { orderId: 'abc' })).status).toBe(400);
+    expect((await get(Array(101).fill(id))).status).toBe(400);
+    expect((await get(Array(100).fill(id))).status).toBe(200);
   });
 });
