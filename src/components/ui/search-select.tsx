@@ -5,13 +5,13 @@ import { Input } from '@/components/ui/input';
 
 export interface Option { id: string; code: string; name: string }
 
-interface SearchSelectProps {
+interface SearchSelectProps<T extends Option> {
   endpoint: string; // q と limit を受け取り、{ data, total } を返す一覧API
   label?: string;
   ariaLabel: string;
   placeholder?: string;
-  defaultOption?: Option | null; // 初めから選んでおくもの
-  onSelect: (id: string) => void; // 選択を取り消したときは空文字を渡す
+  defaultOption?: T | null; // 初めから選んでおくもの
+  onSelect: (id: string, option: T | null) => void; // 選択を取り消したときは空文字と null を渡す
 }
 
 const MAX_OPTIONS = 20;
@@ -21,16 +21,16 @@ const NOT_SELECTED = '候補から選んでください';
 const toLabel = (option: Option) => `${option.code} - ${option.name}`;
 
 // コードか名前で検索し、候補から1つ選ぶ欄
-export function SearchSelect({
+export function SearchSelect<T extends Option = Option>({
   endpoint, label, ariaLabel, placeholder, defaultOption, onSelect,
-}: SearchSelectProps) {
+}: SearchSelectProps<T>) {
   const id = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const request = useRef<AbortController>(undefined);
   const [text, setText] = useState(defaultOption ? toLabel(defaultOption) : '');
   const [isOpen, setIsOpen] = useState(false);
-  const [options, setOptions] = useState<Option[]>([]);
+  const [options, setOptions] = useState<T[]>([]);
   const [activeIndex, setActiveIndex] = useState(0);
   const [message, setMessage] = useState('');
 
@@ -55,7 +55,7 @@ export function SearchSelect({
         url.searchParams.set('limit', String(MAX_OPTIONS));
         const res = await fetch(url, { signal: controller.signal });
         if (!res.ok) throw new Error(String(res.status));
-        const { data, total } = await res.json() as { data: Option[]; total: number };
+        const { data, total } = await res.json() as { data: T[]; total: number };
         if (controller.signal.aborted) return;
         setOptions(data);
         setActiveIndex(0);
@@ -78,17 +78,17 @@ export function SearchSelect({
   function handleChange(value: string) {
     setText(value);
     setIsOpen(true);
-    onSelect('');
+    onSelect('', null);
     // 文字を入力しただけで選んでいないと、明細が抜けたまま登録されてしまうため、送信を止める
     inputRef.current?.setCustomValidity(value.trim() ? NOT_SELECTED : '');
     search(value, SEARCH_DELAY_MS);
   }
 
-  function select(option: Option) {
+  function select(option: T) {
     setText(toLabel(option));
     setIsOpen(false);
     inputRef.current?.setCustomValidity('');
-    onSelect(option.id);
+    onSelect(option.id, option);
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
@@ -115,7 +115,7 @@ export function SearchSelect({
         ref={inputRef}
         id={`${id}-input`}
         label={label}
-        aria-label={label ? undefined : ariaLabel}
+        aria-label={ariaLabel}
         role="combobox"
         aria-expanded={isOpen}
         aria-controls={`${id}-list`}

@@ -6,7 +6,8 @@ import { Input, Select } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { SearchSelect, type Option } from '@/components/ui/search-select';
-import type { EditableShippingOrder } from '@/lib/orders';
+import { ShipToFields } from '@/components/shipping/ship-to-fields';
+import type { Customer, EditableShippingOrder } from '@/lib/orders';
 import { formatShortage, getShortages, type ItemAvailability } from '@/lib/utils/shortage';
 
 interface Line {
@@ -33,7 +34,7 @@ async function fetchAvailabilities(
 // 出荷指示の登録と修正。order を渡すと、その内容を修正する
 export function ShippingOrderForm({ order }: { order?: EditableShippingOrder }) {
   const router = useRouter();
-  const [customerId, setCustomerId] = useState(order?.customer?.id ?? '');
+  const [customer, setCustomer] = useState(order?.customer ?? null);
   const [isLoading, setIsLoading] = useState(false);
   const [lines, setLines] = useState<Line[]>(() => (
     order
@@ -94,7 +95,7 @@ export function ShippingOrderForm({ order }: { order?: EditableShippingOrder }) 
 
     const payload = {
       orderNumber: form.get('orderNumber'),
-      customerId: customerId || null,
+      customerId: customer?.id ?? null,
       pickingMethod: form.get('pickingMethod') || 'single',
       priority: Number(form.get('priority') || 5),
       requiredDate: form.get('requiredDate') || null,
@@ -160,13 +161,13 @@ export function ShippingOrderForm({ order }: { order?: EditableShippingOrder }) 
               placeholder="SHP-2026-XXX"
               defaultValue={order?.orderNumber}
             />
-            <SearchSelect
+            <SearchSelect<Customer>
               endpoint="/api/partners?type=customer"
               label="顧客"
               ariaLabel="顧客"
               placeholder="コードか名前で検索（任意）"
               defaultOption={order?.customer}
-              onSelect={setCustomerId}
+              onSelect={(_, selected) => setCustomer(selected)}
             />
             <div className="grid grid-cols-2 gap-4">
               <Select
@@ -207,44 +208,7 @@ export function ShippingOrderForm({ order }: { order?: EditableShippingOrder }) 
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader><CardTitle>配送先</CardTitle></CardHeader>
-          <CardContent className="space-y-4">
-            <Input
-              label="届け先の名前"
-              name="shipToName"
-              maxLength={255}
-              autoComplete="off"
-              placeholder="空欄なら、納品書には顧客の名前を印刷します"
-              defaultValue={order?.shipToName ?? ''}
-            />
-            <div className="grid grid-cols-2 gap-4">
-              <Input
-                label="郵便番号"
-                name="shipToPostal"
-                maxLength={10}
-                autoComplete="off"
-                placeholder="100-0001"
-                defaultValue={order?.shipToPostal ?? ''}
-              />
-              <Input
-                label="電話番号"
-                name="shipToTel"
-                type="tel"
-                maxLength={20}
-                autoComplete="off"
-                defaultValue={order?.shipToTel ?? ''}
-              />
-            </div>
-            <Input
-              label="住所"
-              name="shipToAddress"
-              maxLength={500}
-              autoComplete="off"
-              defaultValue={order?.shipToAddress ?? ''}
-            />
-          </CardContent>
-        </Card>
+        <ShipToFields order={order} customer={customer} />
 
         <Card>
           <CardHeader>

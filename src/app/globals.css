@@ -8,3 +8,14 @@ body {
   margin: 0;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', sans-serif;
 }
+
+/* 横にスクロールする表。続きがある側の端に影を出し、端まで動かすと、中身と一緒に動く白で影を隠す */
+.table-scroll {
+  border-radius: 0 0 0.5rem 0.5rem; /* カードの角丸に合わせる */
+  background:
+    linear-gradient(to right, white 40%, transparent) left / 3rem 100% no-repeat local,
+    linear-gradient(to left, white 40%, transparent) right / 3rem 100% no-repeat local,
+    linear-gradient(to right, rgb(0 0 0 / 0.18), transparent) left / 1rem 100% no-repeat scroll,
+    linear-gradient(to left, rgb(0 0 0 / 0.18), transparent) right / 1rem 100% no-repeat scroll,
+    white;
+}

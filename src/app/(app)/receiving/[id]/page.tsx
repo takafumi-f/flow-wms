@@ -60,7 +60,7 @@ export default async function ReceivingDetailPage({
 
   return (
     <div className="max-w-3xl space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <Link href="/receiving" className="text-sm text-blue-600 hover:underline">
             ← 入荷一覧へ
@@ -69,7 +69,7 @@ export default async function ReceivingDetailPage({
             {order.order_number}
           </h1>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <ReceivingStatusBadge status={order.status} />
           {hasRole(session.user.role, 'operator') && order.status === 'pending' && (
             <Link href={`/receiving/${id}/edit`}>

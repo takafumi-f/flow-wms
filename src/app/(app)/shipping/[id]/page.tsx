@@ -97,7 +97,7 @@ export default async function ShippingDetailPage({
 
   return (
     <div className="max-w-3xl space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <Link href="/shipping" className="text-sm text-blue-600 hover:underline">
             ← 出荷一覧へ
@@ -106,7 +106,7 @@ export default async function ShippingDetailPage({
             {order.order_number}
           </h1>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <ShippingStatusBadge status={order.status} />
           {canOperate && order.status === 'pending' && (
             <Link href={`/shipping/${id}/edit`}>

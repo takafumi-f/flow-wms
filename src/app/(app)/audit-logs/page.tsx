@@ -124,7 +124,7 @@ async function AuditLogTable({ tenantId, query }: { tenantId: string; query: Aud
                   ? `${AUDIT_TARGET_LABELS[log.targetType] ?? log.targetType} ${log.targetLabel ?? ''}`
                   : '-'}
               </Td>
-              <Td className="text-xs">
+              <Td className="whitespace-normal text-xs max-lg:min-w-72">
                 <AuditDetails details={formatAuditDetails(log.before, log.after)} />
               </Td>
               <Td className="font-mono text-xs">{log.ipAddress ?? '-'}</Td>
