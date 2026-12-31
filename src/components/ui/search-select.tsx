@@ -3,13 +3,14 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Input } from '@/components/ui/input';
 
-interface Option { id: string; code: string; name: string }
+export interface Option { id: string; code: string; name: string }
 
 interface SearchSelectProps {
   endpoint: string; // q と limit を受け取り、{ data, total } を返す一覧API
   label?: string;
   ariaLabel: string;
   placeholder?: string;
+  defaultOption?: Option | null; // 初めから選んでおくもの
   onSelect: (id: string) => void; // 選択を取り消したときは空文字を渡す
 }
 
@@ -21,13 +22,13 @@ const toLabel = (option: Option) => `${option.code} - ${option.name}`;
 
 // コードか名前で検索し、候補から1つ選ぶ欄
 export function SearchSelect({
-  endpoint, label, ariaLabel, placeholder, onSelect,
+  endpoint, label, ariaLabel, placeholder, defaultOption, onSelect,
 }: SearchSelectProps) {
   const id = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const request = useRef<AbortController>(undefined);
-  const [text, setText] = useState('');
+  const [text, setText] = useState(defaultOption ? toLabel(defaultOption) : '');
   const [isOpen, setIsOpen] = useState(false);
   const [options, setOptions] = useState<Option[]>([]);
   const [activeIndex, setActiveIndex] = useState(0);

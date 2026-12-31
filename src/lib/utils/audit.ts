@@ -46,6 +46,8 @@ const FIELD_LABELS: Record<string, string> = {
   zone: 'ゾーン', aisle: '通路', bay: '列', level: '段', location_type: '棚の種類',
   capacity_weight_g: '耐荷重(g)',
   status: '状態', note: '備考', expected_date: '入荷予定日', required_date: '出荷期日',
+  order_number: '番号', supplier: '仕入先', customer: '顧客', lines: '明細', priority: '優先度',
+  picking_method: 'ピッキング方式', ship_to: '配送先',
   line_count: '明細数', total_qty: '数量合計', shortage_lines: '不足の明細数',
   shipping_carrier: '配送業者', tracking_number: '追跡番号',
   item: '商品', location: '棚', from_location: '移動元', to_location: '移動先', quantity: '数量',
@@ -61,6 +63,9 @@ const VALUE_LABELS: Record<string, Record<string, string>> = {
   plan: PLAN_LABELS,
   location_type: {
     picking: 'ピッキング', bulk: '保管', staging: '仮置き', receiving: '入荷', shipping: '出荷',
+  },
+  picking_method: {
+    single: 'シングル', batch: 'バッチ', zone: 'ゾーン', wave: 'ウェーブ',
   },
   shipping_carrier: { yamato: 'ヤマト運輸', sagawa: '佐川急便', japanpost: '日本郵便' },
   status: {

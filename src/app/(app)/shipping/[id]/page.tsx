@@ -102,6 +102,11 @@ export default async function ShippingDetailPage({
         </div>
         <div className="flex items-center gap-3">
           <ShippingStatusBadge status={order.status} />
+          {canOperate && order.status === 'pending' && (
+            <Link href={`/shipping/${id}/edit`}>
+              <Button size="sm" variant="secondary">修正</Button>
+            </Link>
+          )}
           {canOperate && ['pending', 'picking'].includes(order.status) && (
             <PdfLink href={`/api/shipping/${id}/picking-list`}>ピッキングリスト</PdfLink>
           )}

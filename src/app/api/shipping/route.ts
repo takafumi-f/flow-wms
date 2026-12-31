@@ -4,7 +4,7 @@ import {
   toErrorResponse,
 } from '@/lib/api-helpers';
 import { recordAudit } from '@/lib/audit';
-import { assertOrderReferences } from '@/lib/orders';
+import { assertOrderReferences, insertShippingLines } from '@/lib/orders';
 import { ShippingOrderSchema, ShippingQuerySchema } from '@/lib/schemas';
 import { assertCanAddOrder } from '@/lib/tenants';
 import sql from '@/lib/db';
@@ -46,7 +46,7 @@ export async function POST(req: NextRequest) {
 
   const body = await req.json().catch(() => null);
   const parsed = ShippingOrderSchema.safeParse(body);
-  if (!parsed.success) return apiError('Validation error', 400, parsed.error.flatten());
+  if (!parsed.success) return apiError('入力内容に誤りがあります', 400, parsed.error.flatten());
 
   const {
     orderNumber, customerId, pickingMethod, priority,
@@ -78,13 +78,7 @@ export async function POST(req: NextRequest) {
         RETURNING *
       `;
 
-      for (const line of lines) {
-        await tx`
-          INSERT INTO shipping_order_lines (
-            shipping_order_id, item_id, ordered_qty
-          ) VALUES (${so.id}, ${line.itemId}, ${line.orderedQty})
-        `;
-      }
+      await insertShippingLines(tx, so.id, lines);
 
       await recordAudit(tx, req.headers, user, {
         action: 'create', targetType: 'shipping_order', targetId: so.id, targetLabel: orderNumber,
@@ -100,7 +94,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(order, { status: 201 });
   } catch (err) {
     if (isUniqueViolation(err)) {
-      return apiError(`Order number '${orderNumber}' already exists`, 409);
+      return apiError(`出荷番号「${orderNumber}」はすでに登録されています`, 409);
     }
     return toErrorResponse(err, '[POST /api/shipping]');
   }

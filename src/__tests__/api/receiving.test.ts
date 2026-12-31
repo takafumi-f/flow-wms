@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import sql from '@/lib/db';
 import { GET as list, POST as create } from '@/app/api/receiving/route';
 import { GET as detail, PUT as update } from '@/app/api/receiving/[id]/route';
 import { POST as inspect } from '@/app/api/receiving/[id]/inspect/route';
@@ -242,5 +243,126 @@ describe('入荷予定の詳細と更新', () => {
   it('[A-RCV-17] 形式の違うIDは、見つからないものとして扱う', async () => {
     expect((await call(detail, { id: 'abc' })).status).toBe(404);
     expect((await call(update, { id: 'abc', body: { note: 'x' } })).status).toBe(404);
+  });
+});
+
+describe('入荷予定の修正', () => {
+  // 明細を、画面に表示する順に返す
+  const linesOf = async (id: string) => [...await sql`
+    SELECT item_id AS "itemId", ordered_qty AS qty, received_qty AS received, lot_number AS lot,
+           to_char(expiry_date, 'YYYY-MM-DD') AS expiry
+    FROM receiving_order_lines WHERE receiving_order_id = ${id} ORDER BY created_at
+  `];
+  const dateOf = async (id: string) => (
+    await sql`SELECT to_char(expected_date, 'YYYY-MM-DD') AS day FROM receiving_orders WHERE id = ${id}`
+  )[0].day;
+
+  it('[A-RCV-21] 検品を始める前なら、内容と明細を修正できる', async () => {
+    const [before, after] = [await addPartner(tenant), await addPartner(tenant)];
+    const added = await addItem(tenant);
+    const { id } = await addReceiving(tenant, [
+      { item_id: itemId, ordered_qty: 10, lot_number: 'L1' }, { item_id: itemId, ordered_qty: 5 },
+    ], { supplier_id: before.id, expected_date: '2026-06-30', note: '午前着' });
+    const untouched = await addReceiving(tenant, [{ item_id: itemId, ordered_qty: 7 }]);
+
+    const res = await call(update, {
+      id,
+      body: {
+        orderNumber: 'RCV-FIXED', supplierId: after.id, expectedDate: '2026-07-01', note: '午後着',
+        lines: [
+          { itemId, orderedQty: 12, lotNumber: 'L2', expiryDate: '2027-01-31' },
+          { itemId: added.id, orderedQty: 3 },
+        ],
+      },
+    });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      id, order_number: 'RCV-FIXED', supplier_id: after.id, note: '午後着', status: 'pending',
+    });
+    expect(await dateOf(id)).toBe('2026-07-01');
+    expect(await linesOf(id)).toEqual([
+      { itemId, qty: 12, received: 0, lot: 'L2', expiry: '2027-01-31' },
+      { itemId: added.id, qty: 3, received: 0, lot: null, expiry: null },
+    ]);
+    expect(await linesOf(untouched.id)).toHaveLength(1);
+  });
+
+  it('[A-RCV-22] 修正で省略した項目は残し、空を指定した項目は消す', async () => {
+    const supplier = await addPartner(tenant);
+    const { id } = await addReceiving(tenant, [{ item_id: itemId, ordered_qty: 10 }], {
+      supplier_id: supplier.id, expected_date: '2026-06-30', note: '午前着',
+    });
+    expect((await call(update, { id, body: newOrder() })).status).toBe(200);
+    expect(await find('receiving_orders', id)).toMatchObject({ supplier_id: supplier.id, note: '午前着' });
+    expect(await dateOf(id)).toBe('2026-06-30');
+
+    const body = newOrder({ supplierId: null, expectedDate: null, note: null });
+    expect((await call(update, { id, body })).status).toBe(200);
+    expect(await find('receiving_orders', id))
+      .toMatchObject({ supplier_id: null, expected_date: null, note: null });
+  });
+
+  it('[A-RCV-23] 検品を始めた後と、完了・キャンセル済みの入荷予定は、内容を修正できない', async () => {
+    for (const status of ['in_progress', 'completed', 'cancelled']) {
+      const { id } = await addReceiving(tenant, [
+        { item_id: itemId, ordered_qty: 5, received_qty: 1 },
+      ], { status, order_number: status });
+      expect((await call(update, { id, body: newOrder() })).status).toBe(422);
+      expect(await find('receiving_orders', id)).toMatchObject({ status, order_number: status });
+      expect(await linesOf(id)).toMatchObject([{ qty: 5, received: 1 }]);
+    }
+  });
+
+  it('[A-RCV-24] 修正の内容に誤りがあれば、元の内容のまま残す', async () => {
+    muteErrorLog();
+    await addReceiving(tenant, [], { order_number: 'RCV-USED' });
+    const { id } = await addReceiving(tenant, [{ item_id: itemId, ordered_qty: 5 }], {
+      order_number: 'RCV-OLD',
+    });
+    const cases: [number, unknown][] = [
+      [400, newOrder({ lines: [] })],
+      [400, { orderNumber: 'RCV-NEW' }],
+      [400, { lines: [{ itemId, orderedQty: 1 }] }],
+      [400, newOrder({ lines: [{ itemId, orderedQty: 0 }] })],
+      [400, newOrder({ status: 'cancelled' })],
+      [409, newOrder({ orderNumber: 'RCV-USED' })],
+      [422, newOrder({ lines: [{ itemId: (await addItem(other)).id, orderedQty: 1 }] })],
+      [422, newOrder({ supplierId: (await addPartner(other)).id })],
+      // 2件目は、DBに保存できる上限を超える数量
+      [500, newOrder({ lines: [{ itemId, orderedQty: 1 }, { itemId, orderedQty: 2_147_483_648 }] })],
+    ];
+    for (const [status, body] of cases) {
+      expect([(await call(update, { id, body })).status, body]).toEqual([status, body]);
+    }
+    expect(await find('receiving_orders', id)).toMatchObject({ order_number: 'RCV-OLD', status: 'pending' });
+    expect(await linesOf(id)).toMatchObject([{ qty: 5 }]);
+  });
+
+  it('[A-RCV-25] 検品と同時に修正しても、先に処理した方だけを受け付ける', async () => {
+    await addLocation(tenant, 'A-01');
+    const race = async (orderNumber: string, isInspectFirst: boolean) => {
+      const { id, lineIds: [lineId] } = await addReceiving(tenant, [
+        { item_id: itemId, ordered_qty: 10 },
+      ]);
+      const operations = [
+        () => call(inspect, { id, body: { lineId, scannedQty: 4, locationCode: 'A-01' } }),
+        () => call(update, {
+          id, body: newOrder({ orderNumber, lines: [{ itemId, orderedQty: 3 }] }),
+        }),
+      ];
+      if (!isInspectFirst) operations.reverse();
+      const statuses = await callAtOnce({ table: 'receiving_orders', id }, ...operations);
+      const [{ qty, received }] = await linesOf(id);
+      return [statuses, qty, received, await getQuantities(tenant)];
+    };
+    expect(await race('RCV-1', false)).toEqual([[200, 404], 3, 0, []]);
+    expect(await race('RCV-2', true)).toEqual([[200, 422], 10, 4, [4]]);
+  });
+
+  it('[A-RCV-26] 登録した明細を、入力した順に返す', async () => {
+    const lines = [5, 3, 9, 1, 7].map((orderedQty) => ({ itemId, orderedQty }));
+    const { body: { id } } = await call(create, { body: newOrder({ lines }) });
+    const { body } = await call(detail, { id });
+    expect(body.lines.map((l: { ordered_qty: number }) => l.ordered_qty)).toEqual([5, 3, 9, 1, 7]);
   });
 });

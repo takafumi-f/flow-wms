@@ -5,24 +5,37 @@ import { useRouter } from 'next/navigation';
 import { Input, Select } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
-import { SearchSelect } from '@/components/ui/search-select';
+import { SearchSelect, type Option } from '@/components/ui/search-select';
+import type { EditableShippingOrder } from '@/lib/orders';
 
-interface Line { key: number; itemId: string; orderedQty: number; }
+interface Line {
+  key: number;
+  item?: Option; // 修正する前の商品
+  itemId: string;
+  orderedQty: number;
+}
 
-export function ShippingCreateForm() {
+const EMPTY_LINE = { itemId: '', orderedQty: 1 };
+
+// 出荷指示の登録と修正。order を渡すと、その内容を修正する
+export function ShippingOrderForm({ order }: { order?: EditableShippingOrder }) {
   const router = useRouter();
-  const [customerId, setCustomerId] = useState('');
+  const [customerId, setCustomerId] = useState(order?.customer?.id ?? '');
   const [isLoading, setIsLoading] = useState(false);
-  const [lines, setLines] = useState<Line[]>([{ key: 0, itemId: '', orderedQty: 1 }]);
-  const nextKey = useRef(1);
+  const [lines, setLines] = useState<Line[]>(() => (
+    order
+      ? order.lines.map((l, key) => ({ key, item: l.item, itemId: l.item.id, orderedQty: l.orderedQty }))
+      : [{ key: 0, ...EMPTY_LINE }]
+  ));
+  const nextKey = useRef(lines.length);
   const [error, setError] = useState('');
 
   const addLine = () => {
     const key = nextKey.current++;
-    setLines((prev) => [...prev, { key, itemId: '', orderedQty: 1 }]);
+    setLines((prev) => [...prev, { key, ...EMPTY_LINE }]);
   };
   const removeLine = (i: number) => setLines((prev) => prev.filter((_, idx) => idx !== i));
-  const updateLine = (i: number, field: Exclude<keyof Line, 'key'>, value: string | number) =>
+  const updateLine = (i: number, field: Exclude<keyof Line, 'key' | 'item'>, value: string | number) =>
     setLines((prev) => prev.map((l, idx) => idx === i ? { ...l, [field]: value } : l));
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -50,41 +63,55 @@ export function ShippingCreateForm() {
     }
 
     setIsLoading(true);
-    const res = await fetch('/api/shipping', {
-      method: 'POST',
+    const res = await fetch(order ? `/api/shipping/${order.id}` : '/api/shipping', {
+      method: order ? 'PUT' : 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
 
     setIsLoading(false);
     if (res.ok) {
-      router.push('/shipping');
+      router.push(order ? `/shipping/${order.id}` : '/shipping');
     } else {
       const data = await res.json();
-      setError(data.error ?? '登録に失敗しました');
+      setError(data.error ?? (order ? '保存に失敗しました' : '登録に失敗しました'));
     }
   }
 
   return (
     <div className="max-w-2xl space-y-4">
-      <h1 className="text-xl font-semibold text-gray-900">出荷指示登録</h1>
+      <h1 className="text-xl font-semibold text-gray-900">{order ? '出荷指示の修正' : '出荷指示登録'}</h1>
+      {order && (
+        <p className="text-sm text-gray-600">
+          印刷済みのピッキングリストには反映されません。保存した後に、印刷し直してください。
+        </p>
+      )}
 
       <form onSubmit={handleSubmit} className="space-y-6">
         <Card>
           <CardHeader><CardTitle>基本情報</CardTitle></CardHeader>
           <CardContent className="space-y-4">
-            <Input label="出荷番号" name="orderNumber" required placeholder="SHP-2026-XXX" />
+            <Input
+              label="出荷番号"
+              name="orderNumber"
+              required
+              maxLength={100}
+              placeholder="SHP-2026-XXX"
+              defaultValue={order?.orderNumber}
+            />
             <SearchSelect
               endpoint="/api/partners?type=customer"
               label="顧客"
               ariaLabel="顧客"
               placeholder="コードか名前で検索（任意）"
+              defaultOption={order?.customer}
               onSelect={setCustomerId}
             />
             <div className="grid grid-cols-2 gap-4">
               <Select
                 label="ピッキング方式"
                 name="pickingMethod"
+                defaultValue={order?.pickingMethod}
                 options={[
                   { value: 'single', label: 'シングルピッキング' },
                   { value: 'batch', label: 'バッチピッキング' },
@@ -92,12 +119,13 @@ export function ShippingCreateForm() {
                   { value: 'wave', label: 'ウェーブピッキング' },
                 ]}
               />
-              <Input label="出荷期日" name="requiredDate" type="date" />
+              <Input label="出荷期日" name="requiredDate" type="date" defaultValue={order?.requiredDate ?? ''} />
             </div>
             <div className="grid grid-cols-2 gap-4">
               <Select
                 label="配送業者"
                 name="shippingCarrier"
+                defaultValue={order?.shippingCarrier ?? ''}
                 options={[
                   { value: '', label: '未設定' },
                   { value: 'yamato', label: 'ヤマト運輸' },
@@ -111,10 +139,10 @@ export function ShippingCreateForm() {
                 type="number"
                 min={1}
                 max={10}
-                defaultValue={5}
+                defaultValue={order?.priority ?? 5}
               />
             </div>
-            <Input label="備考" name="note" />
+            <Input label="備考" name="note" defaultValue={order?.note ?? ''} />
           </CardContent>
         </Card>
 
@@ -133,6 +161,7 @@ export function ShippingCreateForm() {
                     endpoint="/api/items"
                     label={i === 0 ? '商品' : undefined}
                     ariaLabel={`${i + 1}行目の商品`}
+                    defaultOption={line.item}
                     onSelect={(itemId) => updateLine(i, 'itemId', itemId)}
                   />
                 </div>
@@ -160,7 +189,7 @@ export function ShippingCreateForm() {
         )}
 
         <div className="flex gap-3">
-          <Button type="submit" isLoading={isLoading}>登録する</Button>
+          <Button type="submit" isLoading={isLoading}>{order ? '保存する' : '登録する'}</Button>
           <Button type="button" variant="secondary" onClick={() => router.back()}>キャンセル</Button>
         </div>
       </form>

@@ -66,6 +66,12 @@ export const ShippingOrderSchema = z.object({
   lines: z.array(ShippingOrderLineSchema).min(1),
 });
 
+// 修正では、省略した項目を初期値に戻さず、元の値を残す
+export const ShippingOrderUpdateSchema = ShippingOrderSchema.extend({
+  pickingMethod: ShippingOrderSchema.shape.pickingMethod.unwrap().optional(),
+  priority: ShippingOrderSchema.shape.priority.unwrap().optional(),
+});
+
 export const PickingSchema = z.object({
   lineId: Id,
   pickedQty: z.number().int().positive(),
