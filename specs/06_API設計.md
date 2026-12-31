@@ -350,13 +350,33 @@ NextAuth が発行する署名付きの Cookie（JWT）で認証する。
 
 ---
 
-### API-006: 入荷予定の更新・キャンセル
+### API-006: 入荷予定の修正・キャンセル
 
 - **メソッド:** PUT
 - **パス:** `/api/receiving/[id]`
-- **説明:** 入荷予定の備考を変更する、またはキャンセルする。検品を始めた後は、キャンセルできない（F-01-05）。
+- **説明:** 入荷予定の内容を修正する（SC-021）、備考だけを変更する、またはキャンセルする（F-01-05）。検品を始めた後は、備考だけを変更できる。
 - **認証:** 必要（operator 以上）
-- **リクエスト Body:**
+- **リクエスト Body（内容の修正）:**
+
+```json
+{
+  "orderNumber": "RCV-2026-0001",
+  "supplierId": "20000000-0000-0000-0000-000000000001",
+  "expectedDate": "2026-06-30",
+  "note": "午前着",
+  "lines": [
+    { "itemId": "30000000-0000-0000-0000-000000000001", "orderedQty": 10, "lotNumber": "L1", "expiryDate": "2027-01-31" }
+  ]
+}
+```
+
+| フィールド | 必須 | 説明 |
+|-----------|:----:|------|
+| `orderNumber` | ○ | 入荷番号 |
+| `supplierId` / `expectedDate` / `note` | 任意 | 省略した項目は変更しない。`null` を指定すると空にする |
+| `lines` | ○ | 修正後のすべての明細（1件以上）。元の明細は、この内容に置き換える。`lotNumber` と `expiryDate` は、省略すると空になる |
+
+- **リクエスト Body（備考の変更・キャンセル）:** `status` と `note` だけを指定する
 
 ```json
 {
@@ -375,9 +395,12 @@ NextAuth が発行する署名付きの Cookie（JWT）で認証する。
 
 | ステータス | 条件 |
 |-----------|------|
-| 400 | `cancelled` 以外の状態を指定 |
+| 400 | `cancelled` 以外の状態を指定、`status` と修正の内容を同時に指定、修正の内容の誤り（API-004 と同じ） |
 | 404 | 入荷予定がない |
-| 422 | 完了・キャンセル済みの入荷予定の更新、1点でも検品した入荷予定のキャンセル |
+| 409 | 修正後の入荷番号が、同じ倉庫のほかの入荷予定と重複、他の処理と同時に更新された |
+| 422 | 完了・キャンセル済みの入荷予定の更新、検品を始めた入荷予定の内容の修正、1点でも検品した入荷予定のキャンセル、商品または取引先が自分の会社に登録されていない |
+
+- **備考:** 修正すると、明細のIDは新しくなる。修正の前に開いた検品画面から登録しようとすると404になり、修正前の内容のまま検品されることはない。
 
 ---
 
@@ -903,13 +926,37 @@ NextAuth が発行する署名付きの Cookie（JWT）で認証する。
 
 ---
 
-### API-055: 出荷指示の更新・キャンセル
+### API-055: 出荷指示の修正・キャンセル
 
 - **メソッド:** PUT
 - **パス:** `/api/shipping/[id]`
-- **説明:** 追跡番号を変更する、または出荷指示をキャンセルする（F-06-06）。
+- **説明:** 出荷指示の内容を修正する（SC-031）、追跡番号だけを変更する、またはキャンセルする（F-06-06）。
 - **認証:** 必要（operator 以上。ピッキング開始後のキャンセルは manager 以上）
-- **リクエスト Body:**
+- **リクエスト Body（内容の修正）:**
+
+```json
+{
+  "orderNumber": "SHP-2026-0001",
+  "customerId": "20000000-0000-0000-0000-000000000002",
+  "pickingMethod": "single",
+  "priority": 8,
+  "requiredDate": "2026-06-30",
+  "shippingCarrier": "yamato",
+  "note": "割れ物",
+  "lines": [
+    { "itemId": "30000000-0000-0000-0000-000000000001", "orderedQty": 10 }
+  ]
+}
+```
+
+| フィールド | 必須 | 説明 |
+|-----------|:----:|------|
+| `orderNumber` | ○ | 出荷番号 |
+| `pickingMethod` / `priority` | 任意 | 省略すると変更しない |
+| `customerId` / `requiredDate` / `shippingCarrier` / `shipToName` / `shipToPostal` / `shipToAddress` / `shipToTel` / `note` | 任意 | 省略した項目は変更しない。`null` を指定すると空にする |
+| `lines` | ○ | 修正後のすべての明細（1件以上）。元の明細は、この内容に置き換える |
+
+- **リクエスト Body（追跡番号の変更・キャンセル）:** `status` と `trackingNumber` だけを指定する
 
 ```json
 { "status": "cancelled" }
@@ -925,13 +972,14 @@ NextAuth が発行する署名付きの Cookie（JWT）で認証する。
 
 | ステータス | 条件 |
 |-----------|------|
-| 400 | `cancelled` 以外の状態を指定 |
+| 400 | `cancelled` 以外の状態を指定、`status` か `trackingNumber` と修正の内容を同時に指定、修正の内容の誤り（API-011 と同じ） |
 | 403 | 権限がない、または operator がピッキング開始後にキャンセル |
 | 404 | 出荷指示がない |
-| 409 | 他の処理と同時に更新された |
-| 422 | 出荷済み・キャンセル済みの出荷指示の状態変更、戻す先の棚が無効、取り出した在庫の記録がない |
+| 409 | 修正後の出荷番号が、同じ倉庫のほかの出荷指示と重複、他の処理と同時に更新された |
+| 422 | 出荷済み・キャンセル済みの出荷指示の状態変更、ピッキングを始めた出荷指示の内容の修正、商品または取引先が自分の会社に登録されていない、戻す先の棚が無効、取り出した在庫の記録がない |
 
 - **備考:** ピッキング開始後にキャンセルすると、取り出した在庫を、ロット・賞味期限・入荷日を変えずに元の棚へ戻す。在庫トランザクションに `ship_cancel` として記録し、明細のピッキング数は0に戻す。
+- **備考:** 修正すると、明細のIDは新しくなる。修正の前に開いたピッキング画面から登録しようとすると404になり、修正前の内容のまま取り出されることはない。
 
 ---
 
@@ -2010,7 +2058,7 @@ NextAuth が発行する署名付きの Cookie（JWT）で認証する。
 | API-003 | GET | `/api/receiving/orders` | 発注一覧取得 | operator 以上 |
 | API-004 | POST | `/api/receiving/orders` | 発注登録 | operator 以上 |
 | API-005 | GET | `/api/receiving/orders/[id]` | 発注詳細取得 | operator 以上 |
-| API-006 | PUT | `/api/receiving/[id]` | 入荷予定の更新・キャンセル | operator 以上 |
+| API-006 | PUT | `/api/receiving/[id]` | 入荷予定の修正・キャンセル | operator 以上 |
 | API-007 | POST | `/api/receiving/orders/[id]/start` | 入荷開始 | operator 以上 |
 | API-008 | POST | `/api/receiving/[id]/inspect` | 入荷検品登録 | operator 以上 |
 | API-009 | POST | `/api/receiving/[id]/complete` | 入荷完了（不足あり） | operator 以上 |
@@ -2059,7 +2107,7 @@ NextAuth が発行する署名付きの Cookie（JWT）で認証する。
 | API-052 | POST | `/api/stocktakes/[id]/complete` | 棚卸の確定 | manager 以上 |
 | API-053 | POST | `/api/stocktakes/[id]/cancel` | 棚卸の中止 | manager 以上 |
 | API-054 | GET | `/api/billing` | 請求明細取得・CSV出力 | manager 以上 |
-| API-055 | PUT | `/api/shipping/[id]` | 出荷指示の更新・キャンセル | operator 以上（ピッキング開始後のキャンセルは manager 以上） |
+| API-055 | PUT | `/api/shipping/[id]` | 出荷指示の修正・キャンセル | operator 以上（ピッキング開始後のキャンセルは manager 以上） |
 | API-056 | GET | `/api/admin/clients` | 契約会社の一覧取得 | 運営会社の admin |
 | API-057 | POST | `/api/signup` | アカウント作成 | 不要 |
 | API-058 | PUT | `/api/account/password` | パスワード変更 | viewer 以上 |
