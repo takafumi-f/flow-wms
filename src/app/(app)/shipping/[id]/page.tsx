@@ -8,6 +8,7 @@ import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Table, Thead, Tbody, Tr, Th, Td } from '@/components/ui/table';
 import { ShippingStatusBadge } from '@/components/ui/badge';
+import { CancelOrderButton } from '@/components/ui/cancel-order-button';
 import type { ShippingCarrier, ShippingStatus } from '@/types';
 import type { Metadata } from 'next';
 
@@ -81,6 +82,11 @@ export default async function ShippingDetailPage({
   const order = await getOrder(id, session.user.warehouseId);
   if (!order) notFound();
   const canOperate = hasRole(session.user.role, 'operator');
+  const isPicked = ['picking', 'packed'].includes(order.status);
+  // ピッキングを始めた後は、在庫を棚に戻すため、マネージャー以上に限る
+  const canCancel = isPicked
+    ? hasRole(session.user.role, 'manager')
+    : canOperate && order.status === 'pending';
 
   const shipTo = [
     order.ship_to_name,
@@ -102,6 +108,11 @@ export default async function ShippingDetailPage({
         </div>
         <div className="flex items-center gap-3">
           <ShippingStatusBadge status={order.status} />
+          {canOperate && order.status === 'pending' && (
+            <Link href={`/shipping/${id}/edit`}>
+              <Button size="sm" variant="secondary">修正</Button>
+            </Link>
+          )}
           {canOperate && ['pending', 'picking'].includes(order.status) && (
             <PdfLink href={`/api/shipping/${id}/picking-list`}>ピッキングリスト</PdfLink>
           )}
@@ -210,6 +221,17 @@ export default async function ShippingDetailPage({
           </Tbody>
         </Table>
       </Card>
+
+      {canCancel && (
+        <CancelOrderButton
+          endpoint={`/api/shipping/${id}`}
+          target="出荷指示"
+          orderNumber={order.order_number}
+          notice={isPicked
+            ? '取り出した在庫は、元の棚に戻した記録になります。商品も元の棚へ戻してください。'
+            : undefined}
+        />
+      )}
     </div>
   );
 }

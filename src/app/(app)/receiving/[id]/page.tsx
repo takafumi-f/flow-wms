@@ -8,6 +8,7 @@ import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Table, Thead, Tbody, Tr, Th, Td } from '@/components/ui/table';
 import { ReceivingStatusBadge } from '@/components/ui/badge';
+import { CancelOrderButton } from '@/components/ui/cancel-order-button';
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = { title: '入荷詳細' };
@@ -70,6 +71,11 @@ export default async function ReceivingDetailPage({
         </div>
         <div className="flex items-center gap-3">
           <ReceivingStatusBadge status={order.status} />
+          {hasRole(session.user.role, 'operator') && order.status === 'pending' && (
+            <Link href={`/receiving/${id}/edit`}>
+              <Button size="sm" variant="secondary">修正</Button>
+            </Link>
+          )}
           {hasRole(session.user.role, 'operator') && ['pending', 'in_progress'].includes(order.status) && (
             <Link href={`/receiving/${id}/inspect`}>
               <Button size="sm">検品を開始</Button>
@@ -143,6 +149,14 @@ export default async function ReceivingDetailPage({
           </Tbody>
         </Table>
       </Card>
+
+      {hasRole(session.user.role, 'operator') && order.status === 'pending' && (
+        <CancelOrderButton
+          endpoint={`/api/receiving/${id}`}
+          target="入荷予定"
+          orderNumber={order.order_number}
+        />
+      )}
     </div>
   );
 }

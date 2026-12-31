@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
 import { auth } from '@/lib/auth';
 import { hasRole } from '@/lib/utils/role';
-import { ShippingCreateForm } from '@/components/shipping/create-form';
+import { ShippingOrderForm } from '@/components/shipping/order-form';
 import { OrderLimitNotice } from '@/components/shipping/order-limit-notice';
 import type { Metadata } from 'next';
 
@@ -15,7 +15,7 @@ export default async function NewShippingPage() {
   return (
     <div className="space-y-4">
       <OrderLimitNotice tenantId={session.user.tenantId} />
-      <ShippingCreateForm />
+      <ShippingOrderForm />
     </div>
   );
 }

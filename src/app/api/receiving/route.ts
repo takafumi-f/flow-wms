@@ -4,7 +4,7 @@ import {
   toErrorResponse,
 } from '@/lib/api-helpers';
 import { recordAudit } from '@/lib/audit';
-import { assertOrderReferences } from '@/lib/orders';
+import { assertOrderReferences, insertReceivingLines } from '@/lib/orders';
 import { ReceivingOrderSchema, ReceivingQuerySchema } from '@/lib/schemas';
 import sql from '@/lib/db';
 
@@ -14,7 +14,7 @@ export async function GET(req: NextRequest) {
 
   const params = Object.fromEntries(req.nextUrl.searchParams);
   const query = ReceivingQuerySchema.safeParse(params);
-  if (!query.success) return apiError('Invalid query parameters', 400, query.error.flatten());
+  if (!query.success) return apiError('検索の条件に誤りがあります', 400, query.error.flatten());
 
   const { page, limit, status, dateFrom, dateTo } = query.data;
   const offset = (page - 1) * limit;
@@ -45,7 +45,7 @@ export async function POST(req: NextRequest) {
 
   const body = await req.json().catch(() => null);
   const parsed = ReceivingOrderSchema.safeParse(body);
-  if (!parsed.success) return apiError('Validation error', 400, parsed.error.flatten());
+  if (!parsed.success) return apiError('入力内容に誤りがあります', 400, parsed.error.flatten());
 
   const { orderNumber, supplierId, expectedDate, note, lines } = parsed.data;
 
@@ -66,16 +66,7 @@ export async function POST(req: NextRequest) {
         RETURNING *
       `;
 
-      for (const line of lines) {
-        await tx`
-          INSERT INTO receiving_order_lines (
-            receiving_order_id, item_id, ordered_qty, lot_number, expiry_date
-          ) VALUES (
-            ${ro.id}, ${line.itemId}, ${line.orderedQty},
-            ${line.lotNumber ?? null}, ${line.expiryDate ?? null}
-          )
-        `;
-      }
+      await insertReceivingLines(tx, ro.id, lines);
 
       await recordAudit(tx, req.headers, user, {
         action: 'create', targetType: 'receiving_order', targetId: ro.id, targetLabel: orderNumber,
@@ -91,7 +82,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(order, { status: 201 });
   } catch (err) {
     if (isUniqueViolation(err)) {
-      return apiError(`Order number '${orderNumber}' already exists`, 409);
+      return apiError(`入荷番号「${orderNumber}」はすでに登録されています`, 409);
     }
     return toErrorResponse(err, '[POST /api/receiving]');
   }

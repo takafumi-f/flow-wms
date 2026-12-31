@@ -28,8 +28,8 @@ import sql from '@/lib/db';
 import { AuditLogQuerySchema } from '@/lib/schemas';
 import { loginAs } from './helpers/auth';
 import {
-  addItem, addLocation, addReceiving, addShipping, addStock, addUser, addWarehouse, createTenant,
-  find, getAuditLogs, insert, type Tenant,
+  addItem, addLocation, addPartner, addReceiving, addShipping, addStock, addUser, addWarehouse,
+  createTenant, find, getAuditLogs, insert, type Tenant,
 } from './helpers/data';
 import { call, muteErrorLog, type Handler } from './helpers/request';
 
@@ -209,6 +209,52 @@ describe('操作の記録', () => {
       { action: 'create', label: 'SHP-2', before: null, after: created },
       { action: 'cancel', label: 'SHP-2', before: { status: 'pending' }, after: { status: 'cancelled' } },
     ]);
+  });
+
+  it('[A-AUD-15] 入荷予定・出荷指示の修正は、変わった項目と明細の前後を記録し、配送先の値は残さない', async () => {
+    const [a, b] = [await addItem(tenant, { code: 'ITM-1' }), await addItem(tenant, { code: 'ITM-2' })];
+    const partner = await addPartner(tenant, { name: '取引先A' });
+    const { id: receivingId } = await addReceiving(tenant, [
+      { item_id: a.id, ordered_qty: 10, lot_number: 'L1', expiry_date: '2027-01-31' },
+    ], { order_number: 'RCV-1', expected_date: '2026-06-24', note: '午前着' });
+    await run(updateReceiving, {
+      id: receivingId,
+      body: {
+        orderNumber: 'RCV-2', supplierId: partner.id, expectedDate: '2026-06-25', note: '午前着',
+        lines: [{ itemId: a.id, orderedQty: 8 }, { itemId: b.id, orderedQty: 5 }],
+      },
+    });
+    const { id: shippingId } = await addShipping(tenant, [{ item_id: a.id, ordered_qty: 3 }], {
+      order_number: 'SHP-1', ship_to_address: '東京都',
+    });
+    const lines = [{ itemId: a.id, orderedQty: 3 }];
+    await run(updateShipping, {
+      id: shippingId,
+      body: { orderNumber: 'SHP-1', customerId: partner.id, priority: 9, shipToAddress: '大阪府', lines },
+    });
+    await run(updateShipping, { id: shippingId, body: { orderNumber: 'SHP-1', priority: 1, lines } });
+
+    const logs = await allLogs();
+    expect(logs).toEqual([
+      {
+        action: 'update', label: 'RCV-2',
+        before: {
+          order_number: 'RCV-1', supplier: null, expected_date: '2026-06-24',
+          lines: 'ITM-1 × 10（ロット L1）（期限 2027-01-31）',
+        },
+        after: {
+          order_number: 'RCV-2', supplier: '取引先A', expected_date: '2026-06-25',
+          lines: 'ITM-1 × 8、ITM-2 × 5',
+        },
+      },
+      {
+        action: 'update', label: 'SHP-1',
+        before: { customer: null, priority: 5 },
+        after: { customer: '取引先A', priority: 9, ship_to: '変更' },
+      },
+      { action: 'update', label: 'SHP-1', before: { priority: 9 }, after: { priority: 1 } },
+    ]);
+    expect(JSON.stringify(logs)).not.toMatch(/東京都|大阪府/);
   });
 
   it('[A-AUD-07] 在庫移動と棚卸を記録する', async () => {

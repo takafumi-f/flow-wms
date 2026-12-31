@@ -31,6 +31,7 @@ const APIS: Api[] = [
   api('GET /api/reports/inventory', 'manager', true),
   api('GET /api/reports/operations', 'manager', true),
   api('GET /api/inventory', 'viewer', false),
+  api('GET /api/inventory/availability', 'operator', true),
   api('GET /api/inventory/detail', 'viewer', true),
   api('GET /api/inventory/lots', 'viewer', true),
   api('POST /api/inventory/move', 'operator', true),
@@ -143,6 +144,24 @@ function readApis() {
 it('[A-ACL-06] すべてのAPIを、上の確認の対象にしている', () => {
   const names = readApis().map((a) => a.name);
   expect(names.sort()).toEqual([...APIS.map((a) => a.name), ...PUBLIC_APIS].sort());
+});
+
+it('[A-ACL-08] APIのエラーの文章は、すべて日本語にする', async () => {
+  const JAPANESE = /[ぁ-んァ-ヶ一-龠]/;
+  for (const target of APIS) {
+    expect((await callApi(target, null)).body).toEqual({ error: expect.stringMatching(JAPANESE) });
+  }
+
+  const files = ['src/app/api', 'src/lib'].flatMap((dir) => (
+    readdirSync(dir, { recursive: true, encoding: 'utf8' })
+      .filter((file) => file.endsWith('.ts'))
+      .map((file) => readFileSync(path.join(dir, file), 'utf8'))
+  ));
+  const messages = files.flatMap((source) => (
+    [...source.matchAll(/(?:apiError\(|BusinessError\(|error: )\s*(['"`])(.*?)\1/g)].map((m) => m[2])
+  ));
+  expect(messages.length).toBeGreaterThan(50);
+  expect(messages.filter((message) => !JAPANESE.test(message))).toEqual([]);
 });
 
 it('[A-ACL-07] データを変えるすべてのAPIが、監査ログを記録する', () => {

@@ -34,6 +34,19 @@ describe('formatAuditDetails', () => {
     expect(formatAuditDetails(null, { new_field: 1 })).toEqual(['new_field: 1']);
     expect(AUDIT_ACTION_LABELS.login_failed).toBe('ログイン失敗');
   });
+
+  it('[U-AUD-07] 入荷予定・出荷指示の修正を、項目名付きで表示する', () => {
+    expect(formatAuditDetails(
+      { order_number: 'SHP-1', supplier: null, customer: 'A', priority: 5, picking_method: 'single', lines: 'ITM-1 × 3' },
+      {
+        order_number: 'SHP-2', supplier: 'C', customer: 'B', priority: 9, picking_method: 'wave',
+        lines: 'ITM-1 × 4', ship_to: '変更',
+      },
+    )).toEqual([
+      '番号: SHP-1 → SHP-2', '仕入先: （なし） → C', '顧客: A → B', '優先度: 5 → 9',
+      'ピッキング方式: シングル → ウェーブ', '明細: ITM-1 × 3 → ITM-1 × 4', '配送先: 変更',
+    ]);
+  });
 });
 
 describe('getClientIp', () => {

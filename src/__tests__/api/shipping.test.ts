@@ -5,6 +5,7 @@ import { GET as list, POST as create } from '@/app/api/shipping/route';
 import { GET as detail, PUT as update } from '@/app/api/shipping/[id]/route';
 import { POST as pick } from '@/app/api/shipping/[id]/picking/route';
 import { POST as ship } from '@/app/api/shipping/[id]/ship/route';
+import { getEditableShippingOrder } from '@/lib/orders';
 import { getOrderUsage } from '@/lib/tenants';
 import { loginAs } from './helpers/auth';
 import {
@@ -369,5 +370,159 @@ describe('ピッキング開始後のキャンセル', () => {
       .toEqual([200, 200]);
     expect(await getQuantities(tenant)).toEqual([10]);
     expect(await statusOf(id)).toBe('cancelled');
+  });
+});
+
+describe('出荷指示の修正', () => {
+  // 明細を、画面に表示する順に返す
+  const linesOf = async (id: string) => [...await sql`
+    SELECT item_id AS "itemId", ordered_qty AS qty, picked_qty AS picked, status
+    FROM shipping_order_lines WHERE shipping_order_id = ${id} ORDER BY created_at
+  `];
+  const dateOf = async (id: string) => (
+    await sql`SELECT to_char(required_date, 'YYYY-MM-DD') AS day FROM shipping_orders WHERE id = ${id}`
+  )[0].day;
+  const SHIP_TO = {
+    ship_to_name: '山田商店', ship_to_postal: '1000001', ship_to_address: '東京都',
+    ship_to_tel: '0300000000',
+  };
+
+  it('[A-SHP-27] ピッキングを始める前なら、内容と明細を修正できる', async () => {
+    const [before, after] = [await addPartner(tenant), await addPartner(tenant)];
+    const added = await addItem(tenant);
+    const { id } = await addShipping(tenant, [
+      { item_id: itemId, ordered_qty: 10 }, { item_id: itemId, ordered_qty: 5 },
+    ], { customer_id: before.id, required_date: '2026-06-30' });
+    const untouched = await addShipping(tenant, [{ item_id: itemId, ordered_qty: 7 }]);
+    await sql`UPDATE tenants SET max_orders_per_month = 1 WHERE id = ${tenant.id}`;
+
+    const res = await call(update, {
+      id,
+      body: {
+        orderNumber: 'SHP-FIXED', customerId: after.id, pickingMethod: 'zone', priority: 9,
+        requiredDate: '2026-07-01', shippingCarrier: 'sagawa', note: '割れ物',
+        shipToName: '山田商店', shipToPostal: '1000001', shipToAddress: '東京都', shipToTel: '0300000000',
+        lines: [{ itemId, orderedQty: 12 }, { itemId: added.id, orderedQty: 3 }],
+      },
+    });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      id, order_number: 'SHP-FIXED', customer_id: after.id, picking_method: 'zone', priority: 9,
+      shipping_carrier: 'sagawa', note: '割れ物', status: 'pending', ...SHIP_TO,
+    });
+    expect(await dateOf(id)).toBe('2026-07-01');
+    expect(await linesOf(id)).toEqual([
+      { itemId, qty: 12, picked: 0, status: 'pending' },
+      { itemId: added.id, qty: 3, picked: 0, status: 'pending' },
+    ]);
+    expect(await linesOf(untouched.id)).toHaveLength(1);
+  });
+
+  it('[A-SHP-28] 修正で省略した項目は残し、空を指定した項目は消す', async () => {
+    const customer = await addPartner(tenant);
+    const values = {
+      customer_id: customer.id, picking_method: 'wave', priority: 8, shipping_carrier: 'yamato',
+      note: '割れ物', ...SHIP_TO,
+    };
+    const { id } = await addShipping(tenant, [], { ...values, required_date: '2026-06-30' });
+    expect((await call(update, { id, body: newOrder() })).status).toBe(200);
+    expect(await find('shipping_orders', id)).toMatchObject(values);
+    expect(await dateOf(id)).toBe('2026-06-30');
+
+    const body = newOrder({
+      customerId: null, requiredDate: null, shippingCarrier: null, note: null,
+      shipToName: null, shipToPostal: null, shipToAddress: null, shipToTel: null,
+    });
+    expect((await call(update, { id, body })).status).toBe(200);
+    expect(await find('shipping_orders', id)).toMatchObject({
+      customer_id: null, required_date: null, shipping_carrier: null, note: null,
+      ship_to_name: null, ship_to_postal: null, ship_to_address: null, ship_to_tel: null,
+      picking_method: 'wave', priority: 8,
+    });
+  });
+
+  it('[A-SHP-29] ピッキングを始めた後と、出荷済み・キャンセル済みの出荷指示は、内容を修正できない', async () => {
+    loginAs(tenant.admin);
+    for (const status of ['picking', 'packed', 'shipped', 'cancelled']) {
+      const { id } = await addShipping(tenant, [
+        { item_id: itemId, ordered_qty: 5, picked_qty: 1 },
+      ], { status, order_number: status });
+      expect((await call(update, { id, body: newOrder() })).status).toBe(422);
+      expect(await find('shipping_orders', id)).toMatchObject({ status, order_number: status });
+      expect(await linesOf(id)).toMatchObject([{ qty: 5, picked: 1 }]);
+    }
+  });
+
+  it('[A-SHP-30] 修正の内容に誤りがあれば、元の内容のまま残す', async () => {
+    muteErrorLog();
+    await addShipping(tenant, [], { order_number: 'SHP-USED' });
+    const { id } = await addShipping(tenant, [{ item_id: itemId, ordered_qty: 5 }], {
+      order_number: 'SHP-OLD',
+    });
+    const cases: [number, unknown][] = [
+      [400, newOrder({ lines: [] })],
+      [400, { orderNumber: 'SHP-NEW' }],
+      [400, { lines: [{ itemId, orderedQty: 1 }] }],
+      [400, newOrder({ priority: 11 })],
+      [400, newOrder({ status: 'cancelled' })],
+      [400, newOrder({ trackingNumber: 'T-1' })],
+      [409, newOrder({ orderNumber: 'SHP-USED' })],
+      [422, newOrder({ lines: [{ itemId: (await addItem(other)).id, orderedQty: 1 }] })],
+      [422, newOrder({ customerId: (await addPartner(other)).id })],
+      // 2件目は、DBに保存できる上限を超える数量
+      [500, newOrder({ lines: [{ itemId, orderedQty: 1 }, { itemId, orderedQty: 2_147_483_648 }] })],
+    ];
+    for (const [status, body] of cases) {
+      expect([(await call(update, { id, body })).status, body]).toEqual([status, body]);
+    }
+    expect(await find('shipping_orders', id))
+      .toMatchObject({ order_number: 'SHP-OLD', status: 'pending', tracking_number: null });
+    expect(await linesOf(id)).toMatchObject([{ qty: 5 }]);
+  });
+
+  it('[A-SHP-31] ピッキングと同時に修正しても、先に処理した方だけを受け付ける', async () => {
+    const stock = await addStock(tenant, itemId, 10);
+    const race = async (orderNumber: string, isPickFirst: boolean) => {
+      const { id, lineIds: [lineId] } = await addShipping(tenant, [{ item_id: itemId, ordered_qty: 10 }]);
+      const operations = [
+        () => call(pick, { id, body: { lineId, pickedQty: 4, inventoryId: stock.id } }),
+        () => call(update, {
+          id, body: newOrder({ orderNumber, lines: [{ itemId, orderedQty: 3 }] }),
+        }),
+      ];
+      if (!isPickFirst) operations.reverse();
+      const statuses = await callAtOnce({ table: 'shipping_orders', id }, ...operations);
+      const [{ qty, picked }] = await linesOf(id);
+      return [statuses, qty, picked, await getQuantities(tenant)];
+    };
+    expect(await race('SHP-1', false)).toEqual([[200, 404], 3, 0, [10]]);
+    expect(await race('SHP-2', true)).toEqual([[200, 422], 10, 4, [6]]);
+  });
+
+  it('[A-SHP-32] 修正画面に、登録済みの内容をすべて表示する', async () => {
+    const customer = await addPartner(tenant, { code: 'CUS-1', name: '得意先A' });
+    const inactive = await addItem(tenant, { code: 'OLD', name: '販売終了', is_active: false });
+    const item = await find('items', itemId);
+    const content = {
+      orderNumber: 'SHP-NEW', pickingMethod: 'zone', priority: 8, requiredDate: '2026-06-30',
+      shippingCarrier: 'yamato', shipToName: '山田商店', shipToPostal: '100-0001',
+      shipToAddress: '東京都', shipToTel: '03-0000-0000', note: '割れ物',
+    };
+    const { body: { id } } = await call(create, {
+      body: {
+        ...content, customerId: customer.id,
+        lines: [{ itemId: inactive.id, orderedQty: 5 }, { itemId, orderedQty: 3 }],
+      },
+    });
+    expect(await getEditableShippingOrder(id, tenant.warehouseId)).toEqual({
+      ...content, id, status: 'pending',
+      customer: { id: customer.id, code: 'CUS-1', name: '得意先A' },
+      lines: [
+        { item: { id: inactive.id, code: 'OLD', name: '販売終了' }, orderedQty: 5 },
+        { item: { id: itemId, code: item.code, name: item.name }, orderedQty: 3 },
+      ],
+    });
+    expect(await getEditableShippingOrder(id, other.warehouseId)).toBeNull();
+    expect(await getEditableShippingOrder('abc', tenant.warehouseId)).toBeNull();
   });
 });

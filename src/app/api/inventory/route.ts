@@ -9,7 +9,7 @@ export async function GET(req: NextRequest) {
 
   const params = Object.fromEntries(req.nextUrl.searchParams);
   const query = InventoryQuerySchema.safeParse(params);
-  if (!query.success) return apiError('Invalid query parameters', 400, query.error.flatten());
+  if (!query.success) return apiError('検索の条件に誤りがあります', 400, query.error.flatten());
 
   const { page, limit, itemCode, locationCode, lowStockOnly } = query.data;
   const offset = (page - 1) * limit;

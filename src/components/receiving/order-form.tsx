@@ -5,25 +5,43 @@ import { useRouter } from 'next/navigation';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
-import { SearchSelect } from '@/components/ui/search-select';
+import { SearchSelect, type Option } from '@/components/ui/search-select';
+import type { EditableReceivingOrder } from '@/lib/orders';
 
-interface Line { key: number; itemId: string; orderedQty: number; lotNumber: string; }
+interface Line {
+  key: number;
+  item?: Option; // 修正する前の商品
+  itemId: string;
+  orderedQty: number;
+  lotNumber: string;
+  expiryDate: string;
+}
 
-export function ReceivingCreateForm() {
+const EMPTY_LINE = { itemId: '', orderedQty: 1, lotNumber: '', expiryDate: '' };
+
+// 入荷予定の登録と修正。order を渡すと、その内容を修正する
+export function ReceivingOrderForm({ order }: { order?: EditableReceivingOrder }) {
   const router = useRouter();
-  const [supplierId, setSupplierId] = useState('');
+  const [supplierId, setSupplierId] = useState(order?.supplier?.id ?? '');
   const [isLoading, setIsLoading] = useState(false);
-  const [lines, setLines] = useState<Line[]>([{ key: 0, itemId: '', orderedQty: 1, lotNumber: '' }]);
-  const nextKey = useRef(1);
+  const [lines, setLines] = useState<Line[]>(() => (
+    order
+      ? order.lines.map((l, key) => ({
+          key, item: l.item, itemId: l.item.id, orderedQty: l.orderedQty,
+          lotNumber: l.lotNumber ?? '', expiryDate: l.expiryDate ?? '',
+        }))
+      : [{ key: 0, ...EMPTY_LINE }]
+  ));
+  const nextKey = useRef(lines.length);
   const [error, setError] = useState('');
 
   const addLine = () => {
     const key = nextKey.current++;
-    setLines((prev) => [...prev, { key, itemId: '', orderedQty: 1, lotNumber: '' }]);
+    setLines((prev) => [...prev, { key, ...EMPTY_LINE }]);
   };
   const removeLine = (i: number) => setLines((prev) => prev.filter((_, idx) => idx !== i));
 
-  const updateLine = (i: number, field: Exclude<keyof Line, 'key'>, value: string | number) => {
+  const updateLine = (i: number, field: Exclude<keyof Line, 'key' | 'item'>, value: string | number) => {
     setLines((prev) => prev.map((l, idx) => idx === i ? { ...l, [field]: value } : l));
   };
 
@@ -41,6 +59,7 @@ export function ReceivingCreateForm() {
         itemId: l.itemId,
         orderedQty: Number(l.orderedQty),
         lotNumber: l.lotNumber || null,
+        expiryDate: l.expiryDate || null,
       })),
     };
 
@@ -50,39 +69,51 @@ export function ReceivingCreateForm() {
     }
 
     setIsLoading(true);
-    const res = await fetch('/api/receiving', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-
-    setIsLoading(false);
-    if (res.ok) {
-      router.push('/receiving');
-    } else {
-      const data = await res.json();
-      setError(data.error ?? '登録に失敗しました');
+    try {
+      const res = await fetch(order ? `/api/receiving/${order.id}` : '/api/receiving', {
+        method: order ? 'PUT' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (res.ok) {
+        router.push(order ? `/receiving/${order.id}` : '/receiving');
+        return;
+      }
+      const data = await res.json().catch(() => null);
+      setError(data?.error ?? (order ? '保存に失敗しました' : '登録に失敗しました'));
+    } catch {
+      setError('通信に失敗しました。もう一度お試しください');
+    } finally {
+      setIsLoading(false);
     }
   }
 
   return (
-    <div className="max-w-2xl space-y-4">
-      <h1 className="text-xl font-semibold text-gray-900">入荷予定登録</h1>
+    <div className="max-w-3xl space-y-4">
+      <h1 className="text-xl font-semibold text-gray-900">{order ? '入荷予定の修正' : '入荷予定登録'}</h1>
 
       <form onSubmit={handleSubmit} className="space-y-6">
         <Card>
           <CardHeader><CardTitle>基本情報</CardTitle></CardHeader>
           <CardContent className="space-y-4">
-            <Input label="入荷番号" name="orderNumber" required placeholder="RCV-2026-XXX" />
+            <Input
+              label="入荷番号"
+              name="orderNumber"
+              required
+              maxLength={100}
+              placeholder="RCV-2026-XXX"
+              defaultValue={order?.orderNumber}
+            />
             <SearchSelect
               endpoint="/api/partners?type=supplier"
               label="仕入先"
               ariaLabel="仕入先"
               placeholder="コードか名前で検索（任意）"
+              defaultOption={order?.supplier}
               onSelect={setSupplierId}
             />
-            <Input label="入荷予定日" name="expectedDate" type="date" />
-            <Input label="備考" name="note" />
+            <Input label="入荷予定日" name="expectedDate" type="date" defaultValue={order?.expectedDate ?? ''} />
+            <Input label="備考" name="note" defaultValue={order?.note ?? ''} />
           </CardContent>
         </Card>
 
@@ -103,6 +134,7 @@ export function ReceivingCreateForm() {
                     endpoint="/api/items"
                     label={i === 0 ? '商品' : undefined}
                     ariaLabel={`${i + 1}行目の商品`}
+                    defaultOption={line.item}
                     onSelect={(itemId) => updateLine(i, 'itemId', itemId)}
                   />
                 </div>
@@ -121,6 +153,16 @@ export function ReceivingCreateForm() {
                     value={line.lotNumber}
                     onChange={(e) => updateLine(i, 'lotNumber', e.target.value)}
                     placeholder="任意"
+                    maxLength={100}
+                  />
+                </div>
+                <div className="w-36">
+                  <Input
+                    label={i === 0 ? '賞味期限' : undefined}
+                    aria-label={i === 0 ? undefined : `${i + 1}行目の賞味期限`}
+                    type="date"
+                    value={line.expiryDate}
+                    onChange={(e) => updateLine(i, 'expiryDate', e.target.value)}
                   />
                 </div>
                 {lines.length > 1 && (
@@ -144,7 +186,7 @@ export function ReceivingCreateForm() {
         )}
 
         <div className="flex gap-3">
-          <Button type="submit" isLoading={isLoading}>登録する</Button>
+          <Button type="submit" isLoading={isLoading}>{order ? '保存する' : '登録する'}</Button>
           <Button type="button" variant="secondary" onClick={() => router.back()}>
             キャンセル
           </Button>

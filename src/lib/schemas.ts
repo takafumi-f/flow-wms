@@ -2,18 +2,22 @@ import { z } from 'zod';
 import { AUDIT_ACTION_LABELS, AUDIT_TARGET_LABELS } from '@/lib/utils/audit';
 import type { AuditAction, AuditTargetType } from '@/lib/utils/audit';
 import { getTokyoDate, getTokyoDateDaysAgo } from '@/lib/utils/date';
+import { getInputErrorMessage } from '@/lib/utils/input-error';
 import { DEFAULT_OPERATION_DAYS, MAX_OPERATION_DAYS } from '@/lib/utils/reports';
+
+z.config({ customError: getInputErrorMessage });
 
 // z.uuid() は版の番号まで確認するため、デモデータの倉庫IDなどを受け付けない
 const Id = z.guid();
 
 // 実在する日付（YYYY-MM-DD）
+const DATE_MESSAGE = '正しい日付を入力してください';
 const DateString = z.string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .regex(/^\d{4}-\d{2}-\d{2}$/, DATE_MESSAGE)
   .refine((v) => {
     const d = new Date(`${v}T00:00:00Z`);
     return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(v);
-  });
+  }, DATE_MESSAGE);
 
 // ============================================================
 // 入荷予定
@@ -64,6 +68,12 @@ export const ShippingOrderSchema = z.object({
   shipToTel: z.string().max(20).nullable().optional(),
   note: z.string().max(1000).nullable().optional(),
   lines: z.array(ShippingOrderLineSchema).min(1),
+});
+
+// 修正では、省略した項目を初期値に戻さず、元の値を残す
+export const ShippingOrderUpdateSchema = ShippingOrderSchema.extend({
+  pickingMethod: ShippingOrderSchema.shape.pickingMethod.unwrap().optional(),
+  priority: ShippingOrderSchema.shape.priority.unwrap().optional(),
 });
 
 export const PickingSchema = z.object({
@@ -283,6 +293,12 @@ export const InventoryQuerySchema = PaginationSchema.extend({
 // ============================================================
 // 監査ログ
 // ============================================================
+
+// 商品のIDは、カンマ区切りで受け取る
+export const AvailabilityQuerySchema = z.object({
+  itemIds: z.string().transform((v) => v.split(',')).pipe(z.array(Id).max(100)),
+  orderId: Id.optional(),
+});
 
 export const AuditLogQuerySchema = z.object({
   dateFrom: DateString,
