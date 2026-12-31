@@ -5,6 +5,7 @@ import { GET as list, POST as create } from '@/app/api/shipping/route';
 import { GET as detail, PUT as update } from '@/app/api/shipping/[id]/route';
 import { POST as pick } from '@/app/api/shipping/[id]/picking/route';
 import { POST as ship } from '@/app/api/shipping/[id]/ship/route';
+import { getEditableShippingOrder } from '@/lib/orders';
 import { getOrderUsage } from '@/lib/tenants';
 import { loginAs } from './helpers/auth';
 import {
@@ -496,5 +497,32 @@ describe('出荷指示の修正', () => {
     };
     expect(await race('SHP-1', false)).toEqual([[200, 404], 3, 0, [10]]);
     expect(await race('SHP-2', true)).toEqual([[200, 422], 10, 4, [6]]);
+  });
+
+  it('[A-SHP-32] 修正画面に、登録済みの内容をすべて表示する', async () => {
+    const customer = await addPartner(tenant, { code: 'CUS-1', name: '得意先A' });
+    const inactive = await addItem(tenant, { code: 'OLD', name: '販売終了', is_active: false });
+    const item = await find('items', itemId);
+    const content = {
+      orderNumber: 'SHP-NEW', pickingMethod: 'zone', priority: 8, requiredDate: '2026-06-30',
+      shippingCarrier: 'yamato', shipToName: '山田商店', shipToPostal: '100-0001',
+      shipToAddress: '東京都', shipToTel: '03-0000-0000', note: '割れ物',
+    };
+    const { body: { id } } = await call(create, {
+      body: {
+        ...content, customerId: customer.id,
+        lines: [{ itemId: inactive.id, orderedQty: 5 }, { itemId, orderedQty: 3 }],
+      },
+    });
+    expect(await getEditableShippingOrder(id, tenant.warehouseId)).toEqual({
+      ...content, id, status: 'pending',
+      customer: { id: customer.id, code: 'CUS-1', name: '得意先A' },
+      lines: [
+        { item: { id: inactive.id, code: 'OLD', name: '販売終了' }, orderedQty: 5 },
+        { item: { id: itemId, code: item.code, name: item.name }, orderedQty: 3 },
+      ],
+    });
+    expect(await getEditableShippingOrder(id, other.warehouseId)).toBeNull();
+    expect(await getEditableShippingOrder('abc', tenant.warehouseId)).toBeNull();
   });
 });

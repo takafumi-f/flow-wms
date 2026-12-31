@@ -50,6 +50,10 @@ export function ShippingOrderForm({ order }: { order?: EditableShippingOrder }) 
       priority: Number(form.get('priority') || 5),
       requiredDate: form.get('requiredDate') || null,
       shippingCarrier: form.get('shippingCarrier') || null,
+      shipToName: form.get('shipToName') || null,
+      shipToPostal: form.get('shipToPostal') || null,
+      shipToAddress: form.get('shipToAddress') || null,
+      shipToTel: form.get('shipToTel') || null,
       note: form.get('note') || null,
       lines: lines.filter((l) => l.itemId).map((l) => ({
         itemId: l.itemId,
@@ -143,6 +147,45 @@ export function ShippingOrderForm({ order }: { order?: EditableShippingOrder }) 
               />
             </div>
             <Input label="備考" name="note" defaultValue={order?.note ?? ''} />
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader><CardTitle>配送先</CardTitle></CardHeader>
+          <CardContent className="space-y-4">
+            <Input
+              label="届け先の名前"
+              name="shipToName"
+              maxLength={255}
+              autoComplete="off"
+              placeholder="空欄なら、納品書には顧客の名前を印刷します"
+              defaultValue={order?.shipToName ?? ''}
+            />
+            <div className="grid grid-cols-2 gap-4">
+              <Input
+                label="郵便番号"
+                name="shipToPostal"
+                maxLength={10}
+                autoComplete="off"
+                placeholder="100-0001"
+                defaultValue={order?.shipToPostal ?? ''}
+              />
+              <Input
+                label="電話番号"
+                name="shipToTel"
+                type="tel"
+                maxLength={20}
+                autoComplete="off"
+                defaultValue={order?.shipToTel ?? ''}
+              />
+            </div>
+            <Input
+              label="住所"
+              name="shipToAddress"
+              maxLength={500}
+              autoComplete="off"
+              defaultValue={order?.shipToAddress ?? ''}
+            />
           </CardContent>
         </Card>
 

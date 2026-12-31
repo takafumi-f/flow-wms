@@ -3,6 +3,7 @@ import sql from '@/lib/db';
 import { GET as list, POST as create } from '@/app/api/receiving/route';
 import { GET as detail, PUT as update } from '@/app/api/receiving/[id]/route';
 import { POST as inspect } from '@/app/api/receiving/[id]/inspect/route';
+import { getEditableReceivingOrder } from '@/lib/orders';
 import { loginAs } from './helpers/auth';
 import {
   addItem, addLocation, addPartner, addReceiving, countOrders, createTenant, find, getQuantities,
@@ -364,5 +365,36 @@ describe('入荷予定の修正', () => {
     const { body: { id } } = await call(create, { body: newOrder({ lines }) });
     const { body } = await call(detail, { id });
     expect(body.lines.map((l: { ordered_qty: number }) => l.ordered_qty)).toEqual([5, 3, 9, 1, 7]);
+  });
+
+  it('[A-RCV-27] 修正画面に、登録済みの内容をすべて表示する', async () => {
+    const supplier = await addPartner(tenant, { code: 'SUP-1', name: '仕入先A' });
+    const inactive = await addItem(tenant, { code: 'OLD', name: '販売終了', is_active: false });
+    const item = await find('items', itemId);
+    const content = {
+      orderNumber: 'RCV-NEW', expectedDate: '2026-06-30', note: '午前着',
+    };
+    const { body: { id } } = await call(create, {
+      body: {
+        ...content, supplierId: supplier.id,
+        lines: [
+          { itemId: inactive.id, orderedQty: 5, lotNumber: 'L1', expiryDate: '2027-01-31' },
+          { itemId, orderedQty: 3 },
+        ],
+      },
+    });
+    expect(await getEditableReceivingOrder(id, tenant.warehouseId)).toEqual({
+      ...content, id, status: 'pending',
+      supplier: { id: supplier.id, code: 'SUP-1', name: '仕入先A' },
+      lines: [
+        {
+          item: { id: inactive.id, code: 'OLD', name: '販売終了' },
+          orderedQty: 5, lotNumber: 'L1', expiryDate: '2027-01-31',
+        },
+        { item: { id: itemId, code: item.code, name: item.name }, orderedQty: 3, lotNumber: null, expiryDate: null },
+      ],
+    });
+    expect(await getEditableReceivingOrder(id, other.warehouseId)).toBeNull();
+    expect(await getEditableReceivingOrder('abc', tenant.warehouseId)).toBeNull();
   });
 });

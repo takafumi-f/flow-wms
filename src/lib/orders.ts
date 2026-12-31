@@ -30,6 +30,10 @@ export interface EditableShippingOrder {
   priority: number;
   requiredDate: string | null;
   shippingCarrier: ShippingCarrier | null;
+  shipToName: string | null;
+  shipToPostal: string | null;
+  shipToAddress: string | null;
+  shipToTel: string | null;
   note: string | null;
   lines: { item: Choice; orderedQty: number }[];
 }
@@ -158,6 +162,8 @@ export async function getEditableShippingOrder(
     SELECT so.id, so.status, so.order_number AS "orderNumber", so.note, so.priority,
            so.picking_method AS "pickingMethod", so.shipping_carrier AS "shippingCarrier",
            to_char(so.required_date, 'YYYY-MM-DD') AS "requiredDate",
+           so.ship_to_name AS "shipToName", so.ship_to_postal AS "shipToPostal",
+           so.ship_to_address AS "shipToAddress", so.ship_to_tel AS "shipToTel",
            CASE WHEN p.id IS NOT NULL
                 THEN json_build_object('id', p.id, 'code', p.code, 'name', p.name) END AS customer,
            (SELECT COALESCE(json_agg(json_build_object(
