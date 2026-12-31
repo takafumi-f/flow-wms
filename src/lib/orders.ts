@@ -11,6 +11,13 @@ type Values = Record<string, unknown>;
 // 検索して選ぶ欄の、選択済みの商品・取引先
 interface Choice { id: string; code: string; name: string }
 
+// 配送先に住所を入れられる顧客。項目の名前は取引先一覧のAPIに合わせる
+export interface Customer extends Choice {
+  postal_code: string | null;
+  address: string | null;
+  tel: string | null;
+}
+
 export interface EditableReceivingOrder {
   id: string;
   status: ReceivingStatus;
@@ -25,7 +32,7 @@ export interface EditableShippingOrder {
   id: string;
   status: ShippingStatus;
   orderNumber: string;
-  customer: Choice | null;
+  customer: Customer | null;
   pickingMethod: PickingMethod;
   priority: number;
   requiredDate: string | null;
@@ -165,7 +172,10 @@ export async function getEditableShippingOrder(
            so.ship_to_name AS "shipToName", so.ship_to_postal AS "shipToPostal",
            so.ship_to_address AS "shipToAddress", so.ship_to_tel AS "shipToTel",
            CASE WHEN p.id IS NOT NULL
-                THEN json_build_object('id', p.id, 'code', p.code, 'name', p.name) END AS customer,
+                THEN json_build_object(
+                  'id', p.id, 'code', p.code, 'name', p.name,
+                  'postal_code', p.postal_code, 'address', p.address, 'tel', p.tel
+                ) END AS customer,
            (SELECT COALESCE(json_agg(json_build_object(
                      'item', json_build_object('id', i.id, 'code', i.code, 'name', i.name),
                      'orderedQty', sol.ordered_qty

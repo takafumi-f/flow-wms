@@ -200,6 +200,17 @@ describe('取引先', () => {
     expect((await find('partners', id)).name).toBe(name);
     expect((await call(updatePartner, { id: 'abc', body: update })).status).toBe(404);
   });
+
+  it('[A-PTN-07] 一覧に、配送先に入れる名前・郵便番号・住所・電話番号を含める', async () => {
+    const customer = { name: '得意先A', postal_code: '530-0001', address: '大阪府', tel: '06-0000-0000' };
+    await addPartner(tenant, { code: 'A', type: 'customer', ...customer });
+    await addPartner(tenant, { code: 'B', type: 'customer', name: '得意先B' });
+    const { body } = await call(listPartners, { query: { type: 'customer' } });
+    expect(body.data).toMatchObject([
+      { code: 'A', ...customer },
+      { code: 'B', name: '得意先B', postal_code: null, address: null, tel: null },
+    ]);
+  });
 });
 
 describe('棚', () => {

@@ -500,7 +500,10 @@ describe('出荷指示の修正', () => {
   });
 
   it('[A-SHP-32] 修正画面に、登録済みの内容をすべて表示する', async () => {
-    const customer = await addPartner(tenant, { code: 'CUS-1', name: '得意先A' });
+    const partner = {
+      code: 'CUS-1', name: '得意先A', postal_code: '530-0001', address: '大阪府', tel: '06-0000-0000',
+    };
+    const customer = await addPartner(tenant, partner);
     const inactive = await addItem(tenant, { code: 'OLD', name: '販売終了', is_active: false });
     const item = await find('items', itemId);
     const content = {
@@ -516,7 +519,7 @@ describe('出荷指示の修正', () => {
     });
     expect(await getEditableShippingOrder(id, tenant.warehouseId)).toEqual({
       ...content, id, status: 'pending',
-      customer: { id: customer.id, code: 'CUS-1', name: '得意先A' },
+      customer: { id: customer.id, ...partner },
       lines: [
         { item: { id: inactive.id, code: 'OLD', name: '販売終了' }, orderedQty: 5 },
         { item: { id: itemId, code: item.code, name: item.name }, orderedQty: 3 },
