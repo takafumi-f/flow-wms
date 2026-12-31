@@ -65,7 +65,7 @@ export function KpiDashboard() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <h1 className="text-xl font-semibold text-gray-900">ダッシュボード</h1>
         <div className="flex items-center gap-3 text-sm text-gray-500">
           {lastUpdatedAt && (
@@ -104,11 +104,11 @@ export function KpiDashboard() {
               <CardHeader>
                 <CardTitle>最近の出荷指示</CardTitle>
               </CardHeader>
-              <CardContent className="p-0">
+              <CardContent className="table-scroll overflow-x-auto p-0 max-lg:px-0">
                 {!data || data.recentShippingOrders.length === 0 ? (
                   <p className="px-6 py-4 text-sm text-gray-500">データなし</p>
                 ) : (
-                  <table className="min-w-full divide-y divide-gray-100">
+                  <table className="min-w-full divide-y divide-gray-100 max-lg:whitespace-nowrap">
                     <tbody className="divide-y divide-gray-50">
                       {data.recentShippingOrders.map((order) => (
                         <tr key={order.id} className="hover:bg-gray-50">
@@ -133,11 +133,11 @@ export function KpiDashboard() {
               <CardHeader>
                 <CardTitle>低在庫アラート</CardTitle>
               </CardHeader>
-              <CardContent className="p-0">
+              <CardContent className="table-scroll overflow-x-auto p-0 max-lg:px-0">
                 {!data || data.lowStockAlerts.length === 0 ? (
                   <p className="px-6 py-4 text-sm text-gray-500">低在庫商品なし</p>
                 ) : (
-                  <table className="min-w-full divide-y divide-gray-100">
+                  <table className="min-w-full divide-y divide-gray-100 max-lg:whitespace-nowrap">
                     <tbody className="divide-y divide-gray-50">
                       {data.lowStockAlerts.map((item) => (
                         <tr key={item.itemId} className="hover:bg-gray-50">

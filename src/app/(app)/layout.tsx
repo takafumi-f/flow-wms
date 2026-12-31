@@ -9,13 +9,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (!session?.user) redirect('/login');
 
   const user = session.user;
+  const menu = { role: user.role, isPlatformAdmin: isPlatformAdmin(user), tenantName: user.name };
 
   return (
-    <div className="flex h-screen overflow-hidden">
-      <Sidebar role={user.role} isPlatformAdmin={isPlatformAdmin(user)} tenantName={user.name} />
-      <div className="flex flex-1 flex-col overflow-hidden">
-        <Header userName={user.name} role={user.role} />
-        <main className="flex-1 overflow-y-auto p-6">
+    <div className="flex h-dvh overflow-hidden">
+      <Sidebar {...menu} />
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <Header userName={user.name} menu={menu} />
+        <main className="flex-1 overflow-y-auto p-4 lg:p-6">
           {children}
         </main>
       </div>

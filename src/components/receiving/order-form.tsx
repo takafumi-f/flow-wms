@@ -128,11 +128,15 @@ export function ReceivingOrderForm({ order }: { order?: EditableReceivingOrder }
           </CardHeader>
           <CardContent className="space-y-3">
             {lines.map((line, i) => (
-              <div key={line.key} className="flex gap-2 items-end">
-                <div className="flex-1">
+              // 幅が狭いときは、商品だけで1行使い、どの明細にも項目名を付ける
+              <div
+                key={line.key}
+                className={`flex flex-wrap items-end gap-2 border-gray-200 max-md:not-first:border-t max-md:not-first:pt-3 md:flex-nowrap ${i > 0 ? 'md:[&_label]:hidden' : ''}`}
+              >
+                <div className="w-full md:w-auto md:flex-1">
                   <SearchSelect
                     endpoint="/api/items"
-                    label={i === 0 ? '商品' : undefined}
+                    label="商品"
                     ariaLabel={`${i + 1}行目の商品`}
                     defaultOption={line.item}
                     onSelect={(itemId) => updateLine(i, 'itemId', itemId)}
@@ -140,7 +144,9 @@ export function ReceivingOrderForm({ order }: { order?: EditableReceivingOrder }
                 </div>
                 <div className="w-24">
                   <Input
-                    label={i === 0 ? '数量' : undefined}
+                    id={`qty-${line.key}`}
+                    label="数量"
+                    aria-label={`${i + 1}行目の数量`}
                     type="number"
                     min={1}
                     value={line.orderedQty}
@@ -149,7 +155,9 @@ export function ReceivingOrderForm({ order }: { order?: EditableReceivingOrder }
                 </div>
                 <div className="w-32">
                   <Input
-                    label={i === 0 ? 'ロット番号' : undefined}
+                    id={`lot-${line.key}`}
+                    label="ロット番号"
+                    aria-label={`${i + 1}行目のロット番号`}
                     value={line.lotNumber}
                     onChange={(e) => updateLine(i, 'lotNumber', e.target.value)}
                     placeholder="任意"
@@ -158,8 +166,9 @@ export function ReceivingOrderForm({ order }: { order?: EditableReceivingOrder }
                 </div>
                 <div className="w-36">
                   <Input
-                    label={i === 0 ? '賞味期限' : undefined}
-                    aria-label={i === 0 ? undefined : `${i + 1}行目の賞味期限`}
+                    id={`expiry-${line.key}`}
+                    label="賞味期限"
+                    aria-label={`${i + 1}行目の賞味期限`}
                     type="date"
                     value={line.expiryDate}
                     onChange={(e) => updateLine(i, 'expiryDate', e.target.value)}

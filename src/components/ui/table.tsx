@@ -1,10 +1,11 @@
 import type { HTMLAttributes, TdHTMLAttributes, ThHTMLAttributes } from 'react';
 
+// 画面の幅が狭いときは、文字を折り返さず横にスクロールして見る。続きがある側に影を出す
 export function Table({ className = '', children, ...props }: HTMLAttributes<HTMLTableElement>) {
   return (
-    <div className="overflow-x-auto">
+    <div className="table-scroll overflow-x-auto">
       <table
-        className={`min-w-full divide-y divide-gray-200 ${className}`}
+        className={`min-w-full divide-y divide-gray-200 max-lg:whitespace-nowrap ${className}`}
         {...props}
       >
         {children}
@@ -23,7 +24,7 @@ export function Thead({ className = '', children, ...props }: HTMLAttributes<HTM
 
 export function Tbody({ className = '', children, ...props }: HTMLAttributes<HTMLTableSectionElement>) {
   return (
-    <tbody className={`divide-y divide-gray-100 bg-white ${className}`} {...props}>
+    <tbody className={`divide-y divide-gray-100 ${className}`} {...props}>
       {children}
     </tbody>
   );
