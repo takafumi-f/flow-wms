@@ -8,6 +8,7 @@ import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Table, Thead, Tbody, Tr, Th, Td } from '@/components/ui/table';
 import { ReceivingStatusBadge } from '@/components/ui/badge';
+import { CancelOrderButton } from '@/components/ui/cancel-order-button';
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = { title: '入荷詳細' };
@@ -148,6 +149,14 @@ export default async function ReceivingDetailPage({
           </Tbody>
         </Table>
       </Card>
+
+      {hasRole(session.user.role, 'operator') && order.status === 'pending' && (
+        <CancelOrderButton
+          endpoint={`/api/receiving/${id}`}
+          target="入荷予定"
+          orderNumber={order.order_number}
+        />
+      )}
     </div>
   );
 }
